@@ -16,6 +16,93 @@ measured, turn assumptions into facts, grade their own work and call it verified
 method plus the tooling that enforces it, for any kind of research: experiments, data
 analysis, engineering benchmarks, mathematics, literature reviews.
 
+## Architecture
+
+One method, three layers. The method is the same everywhere; only the enforcement changes
+with the host.
+
+```mermaid
+flowchart TB
+    Person["Person / researcher"]
+    Agent["Any agent or chat AI<br/>Claude Code, Codex, Cursor, Gemini,<br/>ChatGPT, Claude chat, Copilot"]
+    CLI["burhan CLI<br/>Python 3.11+, stdlib only<br/>init, gate, seal, freeze, eval,<br/>evidence, verdict, check, verify"]
+    Run["Run folder<br/>card.md, novelty.md, claim.md<br/>evidence.json, .burhan/state.json<br/>.burhan/log.jsonl"]
+    Plugin["Claude Code plugin<br/>7 skills, 5 agents, 3 hooks"]
+    Rules["AGENTS.md rules file<br/>16 rules, in every run"]
+    Git["Git + CI<br/>pre-commit hook, burhan check"]
+    Verifier["Independent verifier<br/>separate context or person<br/>failures first"]
+
+    Person --> Agent
+    Agent --> CLI
+    Agent --> Plugin
+    CLI --> Run
+    Plugin --> Run
+    Rules --> Agent
+    Run --> Git
+    Run --> Verifier
+    Verifier --> Run
+```
+
+| Layer | What it is | Where it lives |
+| --- | --- | --- |
+| Method | The Universal Research Algorithm v2.3: 11 states, 3 gates, 16 rules | [docs/algorithm.md](docs/algorithm.md), [docs/rules.md](docs/rules.md) |
+| CLI | `burhan` — one small Python tool, standard library only. No model, no network, no account | `src/burhan/cli.py`, `src/burhan/stats.py` |
+| Run folder | Every state writes a file, so a new agent can resume from the files alone. If it is not in the files, it did not happen | `card.md`, `novelty.md`, `claim.md`, `evidence.json`, `.burhan/` |
+| Plugin | Skills, agents and hooks for Claude Code | `skills/`, `agents/`, `hooks/` |
+| Rules file | The 16 rules as plain text, dropped into every run | `src/burhan/templates/AGENTS.md` |
+| Enforcement | Hooks block accidents in Claude Code; `burhan check` catches them everywhere else; the independent verifier is the real defence | `hooks/hooks.json`, `hooks/git/pre-commit` |
+
+## The research flow — URA v2.3
+
+```mermaid
+flowchart LR
+    S0["S0 Frame<br/>card.md"] --> S1["S1 Map<br/>novelty.md"]
+    S1 --> G1["G1 Novelty<br/>10+ logged searches"]
+    G1 -- "not new" --> S0
+    G1 -- "open" --> G2["G2 Worth<br/>critic scores 0-2 x5"]
+    G2 -- "score < 7" --> S0
+    G2 -- "pass" --> S2["S2 Critique<br/>reproduce baseline"]
+    S2 --> S3["S3 Split<br/>cheapest test first"]
+    S3 --> S4["S4 Diverge<br/>5+ approaches"]
+    S4 --> Loop["S5 Ladder -> S6 Test<br/>-> Diagnose -> Adjust<br/>-> Recurse if stuck"]
+    Loop --> S7["S7 Combine<br/>test the whole"]
+    S7 --> S8["S8 Verify<br/>8 checks, separate verifier"]
+    S8 --> G3["G3 Before the claim<br/>fresh search + evidence"]
+    G3 --> S9["S9 Claim<br/>failures first"]
+    S9 --> S10["S10 Hand off<br/>SOLVED / BLOCKED<br/>PARKED / REFRAMED"]
+```
+
+Two loops matter. The outer loop is the problem-choice loop: S0, S1, G1, G2 repeat
+until both gates pass, or after 5 returns the run reports the best candidates and stops.
+The inner loop is the test loop: S5 Ladder (plain idea, first maths, fit to data, theory
+or proof, algorithm), S6 Test (frozen evaluation, once, on sealed data), then Diagnose
+(name one failure class), Adjust (change one thing by a signed step: +10, +20, reverse
+-10, halve), and Recurse (the stuck part becomes a new run with half the budget) if the
+same failure class appears twice or the steps run out.
+
+## The algorithm in brief
+
+| Stage | Question it opens with | Writes |
+| --- | --- | --- |
+| S0 Frame | Why this problem? | `card.md` — question, gap measure, strongest baseline, tests |
+| S1 Map | Who already knows? | `novelty.md` — past attempts, similar solved cases |
+| G1 Novelty | Unknown, or only unknown to me? | Gate record — at least 10 logged searches |
+| G2 Worth | Is this the best use of the effort? | Gate record — critic scores novelty, significance, generality, mechanism, feasibility, 0-2 each; pass needs 7+, no zero on novelty or significance |
+| S2 Critique | Is this view held only because it was inherited? | Assumptions — each premise tagged FACT, CONVENTION or GUESS |
+| S3 Split | Right material, right order? | Piece list, cheapest decisive test first |
+| S4 Diverge | Where is this already solved? | Candidate list, several different approaches per piece |
+| S5 Ladder | Is every step written? | Ladder record — plain idea to algorithm |
+| S6 Test | Have I looked again, and again? | Verdicts, ledger — success, kill and must-not-move tests |
+| D / A / R | Diagnose, Adjust, Recurse | Failure ledger, attempt log, recursion tree |
+| S7 Combine | — | Results for the assembled whole |
+| S8 Verify | Did I check this report before believing it? | Verifier report — 8 checks: clean rerun, independent replication, robustness, leakage, rival explanations, scope, statement fidelity, human understanding |
+| G3 Before the claim | Where is the proof? | Gate record — fresh search, evidence at the G2 standard, verification recorded |
+| S9 Claim | Am I claiming more than I know? | `claim.md` — failures first, bounded claim, layers, given-not-learned |
+| S10 Hand off | Have I returned the trust? | The run folder, resumable by a new agent |
+
+Full algorithm, with the adjust-by-signed-steps procedure and the eight verify checks:
+[docs/algorithm.md](docs/algorithm.md). The 16 rules: [docs/rules.md](docs/rules.md).
+
 ## What it enforces
 
 | The failure | What Burhan does about it |
@@ -86,7 +173,39 @@ burhan verify record --by verifier --result partly --independent --report report
 burhan gate g3
 ```
 
-## Use it with an AI agent
+## Use it anywhere — any agent, any chat AI, no agent
+
+Burhan is not locked to one host. The method is plain text, the skills are independent
+Agent Skills, and the CLI is one small Python tool. Pick the host you already use.
+
+### 1. Chat AI — ChatGPT, Claude, Gemini, Copilot (no install)
+
+No plugin, no CLI, no account needed. Paste this into a new chat, then ask your question:
+
+```
+Follow the Burhan research method for this whole chat.
+1. Before answering, write the problem in plain words, the strongest
+   baseline, and the tests that would settle it.
+2. Search or recall prior work first. If it is already known, say so
+   and stop claiming novelty.
+3. Never state a number you did not measure, compute, or read in a
+   source you opened. Say where every number came from.
+4. Label every statement: measured, established, inference,
+   conjecture, or open.
+5. Report failures and limits first, before any success.
+6. Never grade your own work. End with what would prove you wrong.
+```
+
+Then work in the chat the same way: frame the problem, map prior work, test, report
+failures first, bound the claim. For a full run, paste the rules file
+(`src/burhan/templates/AGENTS.md` in this repo) or the 16 rules in
+[docs/rules.md](docs/rules.md) into the chat as context.
+
+Honest limit: in a chat there are no hooks and no sealed data. The method is followed
+by instruction, not enforced by code. For enforced runs, use the CLI below and run
+`burhan check` on the run folder.
+
+### 2. Coding agents — Claude Code, Codex, Cursor, Gemini CLI
 
 **Claude Code.** Install the plugin:
 
@@ -100,9 +219,26 @@ tell the agent the state of the run at session start, block it from reading seal
 editing frozen files, and stop it from ending a turn on a claim that fails its checks.
 
 **Any other agent** (Codex, Cursor, Gemini CLI and others). `burhan init` writes `AGENTS.md`
-into the run folder with the rules and the loop. Install the CLI so the agent can call it.
+into the run folder with the rules and the loop. Install the CLI so the agent can call it:
 
-**No agent.** The CLI and the templates work for a person just as well.
+```bash
+pipx install git+https://github.com/CodeWithJuber/burhankit
+```
+
+### 3. Independent skills — use Burhan without any one agent
+
+The skills in `skills/` are independent Agent Skills in plain Markdown
+(`start`, `gate`, `test`, `claim`, `verify`, `status`, `research`). Copy a skill
+folder into any host that reads Agent Skills, or paste its `SKILL.md` into any
+agent as instructions. The agent prompts in `agents/` (verifier, critic,
+librarian, generator, lens reader) are plain Markdown too, and can be pasted
+into any system that supports sub-agents or roles. No Claude Code account is
+needed for the method itself; the plugin only adds hooks and commands.
+
+### 4. No agent
+
+The CLI and the templates work for a person just as well. `burhan init`,
+then follow `burhan status` — it always says what comes next.
 
 **Git and CI.** `hooks/git/pre-commit` blocks a commit whose claim fails `burhan check`. In CI,
 run `burhan check` in the run folder.
