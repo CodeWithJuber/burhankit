@@ -6,7 +6,7 @@ agent can resume from the files alone. If something is not in the files, it did 
 
 ## In one page
 
-![Full-mode flow from framing and mapping to novelty and worth gates, testing, verification, the final gate, the claim, and handoff.](../assets/diagrams/02-research-flow.webp)
+![Full URA v2.4 flowchart showing both research loops, the five-return stop, per-piece exit conditions, independent review, and the final claim gate.](../assets/diagrams/02-research-flow.webp)
 
 ```
 URA(problem P, budget B, depth d = 0):
@@ -87,7 +87,7 @@ labelled a method pilot everywhere and never presented as research.
 
 ## S5 and S6: explore, then confirm
 
-![Explore on development data, set criteria, seal held-out data, freeze the plan, then run the evaluation and record its verdicts.](../assets/diagrams/03-frozen-evaluation.webp)
+![Rehearse on development data with the holdout sealed. Fix a failed rehearsal or freeze a clean one, evaluate once, and record all verdicts.](../assets/diagrams/03-frozen-evaluation.webp)
 
 Exploration is free: try things on development data, look at anything. Confirmation is strict:
 the tests are written, the card and evaluation are frozen, the held-out data is sealed, and the
@@ -111,7 +111,7 @@ Rules for the test, each learned from a run that went wrong:
 
 ## A: adjust by signed steps
 
-![Use one failure class to guide a signed adjustment. If it recurs or steps run out, start a smaller run on the stuck part.](../assets/diagrams/04-diagnose-adjust-recurse.webp)
+![Signed adjustments keep a gain, reverse the first miss, and halve subsequent misses. Stalled trials switch candidate or return to critique or recursion.](../assets/diagrams/04-diagnose-adjust-recurse.webp)
 
 ```
 ADJUST(approach, gap G):
