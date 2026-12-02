@@ -65,27 +65,39 @@ flowchart TB
 
 ## The research flow — URA v2.4
 
-![Full-mode flow from framing and mapping to novelty and worth gates, testing, verification, the final gate, the claim, and handoff.](assets/diagrams/02-research-flow.webp)
+![Full URA v2.4 flowchart showing both research loops, the five-return stop, per-piece exit conditions, independent review, and the final claim gate.](assets/diagrams/02-research-flow.webp)
 
 <details>
 <summary>Mermaid source</summary>
 
 ```mermaid
-flowchart LR
-    S0["S0 Frame<br/>card.md"] --> S1["S1 Map<br/>novelty.md"]
-    S1 --> G1["G1 Novelty<br/>10+ logged searches"]
-    G1 -- "not new" --> S0
-    G1 -- "open" --> G2["G2 Worth<br/>critic scores 0-2 x5"]
-    G2 -- "score < 7" --> S0
-    G2 -- "pass" --> S2["S2 Critique<br/>reproduce baseline"]
-    S2 --> S3["S3 Split<br/>cheapest test first"]
-    S3 --> S4["S4 Diverge<br/>5+ approaches"]
-    S4 --> Loop["S5 Ladder -> S6 Test<br/>-> Diagnose -> Adjust<br/>-> Recurse if stuck"]
-    Loop --> S7["S7 Combine<br/>test the whole"]
-    S7 --> S8["S8 Verify<br/>8 checks, separate verifier"]
-    S8 --> G3["G3 Before the claim<br/>fresh search + evidence"]
-    G3 --> S9["S9 Claim<br/>failures first"]
-    S9 --> S10["S10 Hand off<br/>SOLVED / BLOCKED<br/>PARKED / REFRAMED"]
+flowchart TD
+    Frame["S0 Frame and S1 Map"] --> G1{"G1 · New or open?"}
+    G1 -->|Yes| G2{"G2 · At least 7/10, with novelty and significance both positive?"}
+    G1 -->|No| Limit{"Fifth return?"}
+    G2 -->|No| Limit
+    Limit -->|No| Frame
+    Limit -->|Yes| Stop(["Report the best candidates and stop"])
+    G2 -->|Yes| Prep["S2 Critique, S3 Split, S4 Diverge"]
+    Prep --> Test["S5 Ladder and S6 Test"]
+    Test --> Gap{"Gap closed?"}
+    Gap -->|Yes| Pieces{"More pieces?"}
+    Gap -->|No| Budget{"Kill test fired or budget spent?"}
+    Budget -->|Yes| Record["Record the failure or limit"]
+    Record --> Pieces
+    Budget -->|No| Adjust["Diagnose one failure class and adjust one dimension"]
+    Adjust --> Repeat{"Same class twice or steps exhausted?"}
+    Repeat -->|Yes| Recurse["Research the stuck part with half the budget"]
+    Repeat -->|No| Test
+    Recurse --> Test
+    Pieces -->|Yes| Test
+    Pieces -->|No| Whole["S7 Combine and test the whole"]
+    Whole --> Verify["S8 Independent verification"]
+    Verify --> G3{"G3 · Fresh search, sufficient evidence and review?"}
+    G3 -->|No| Revise["Hold or revise the claim"]
+    Revise --> Verify
+    G3 -->|Yes| Claim["S9 Write the bounded claim, failures first"]
+    Claim --> End(["S10 Hand off the run files"])
 ```
 
 </details>

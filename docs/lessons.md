@@ -1,6 +1,6 @@
 # Lessons: how the rules were earned
 
-![The lessons that led to the gates, tighter evaluation, and separate verification from URA v1 to v2.3.](../assets/diagrams/18-method-evolution.webp)
+![URA v1 to v2.4, from repeatable research and novelty gates to independent verification and development-data rehearsal.](../assets/diagrams/18-method-evolution.webp)
 
 The method is revised after every run, and each revision names the mistake that caused it.
 The runs behind these lessons were a series of small machine-learning experiments on learned
