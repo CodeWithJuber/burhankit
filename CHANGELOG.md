@@ -16,6 +16,10 @@ Implements the Universal Research Algorithm, version 2.4.
   with the coverage of each measured assumption.
 - Wider wording for rules 3, 5, 8, 9 and 11, from the first independent verification of a run
   made with the kit.
+- Gate G3 needs at least one logged search in `novelty.md` when G1 never ran (validation and
+  pilot runs).
+- Rules 8 and 11 widened again after Run 6: intervals between trained models include seed
+  variance, and a must-not-move test covers every world the run tests.
 
 ## 0.1.0
 

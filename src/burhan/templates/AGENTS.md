@@ -26,7 +26,9 @@ that grow in the retelling.
    A kill test that fired stands as written. Do not argue it away; fix the next card.
 8. **Compare like with like.** The headline gain is measured against the control that differs
    only in the claimed factor, and reported as the gain beyond what it already is at
-   baseline conditions. Write down exactly what each arm is given.
+   baseline conditions. Write down exactly what each arm is given. When the arms are trained
+   models, an interval for the gain resamples seeds as well as data, and the card says how
+   many seeds there are.
 9. **After-the-fact analysis is exploration.** It becomes evidence only when its prediction is
    written first and confirmed on fresh data. Your explanation of why a test passed or failed
    is after the fact too: it goes under Inference until it has a test of its own.
@@ -34,7 +36,8 @@ that grow in the retelling.
     how the world or the data behaves and write what it showed on the card. Measure the
     reference, the ground truth and every baseline on their own world first.
 11. **A named condition must hold for the whole test**, or each part is reported separately.
-    When the test set mixes kinds of event, write a test for each kind.
+    When the test set mixes kinds of event, write a test for each kind. A must-not-move test
+    covers every world or condition the run tests, not only the main one.
 12. **You do not grade your own work.** Results go to a verifier with a separate context, who
     receives the failed tests first. Without one, the status stays at `claimed`.
 13. **Cite only what you opened.** Log it with `burhan source add URL`. Never invent a reference.

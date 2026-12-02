@@ -17,13 +17,15 @@ Run `burhan status` whenever you are unsure what comes next.
 1. No number without a source. Measured numbers reach a claim only through the ledger
    (`burhan evidence add`, then `{{E1}}` in `claim.md`). Never type a result, never estimate one.
 2. No arithmetic in your head. Use ledger expressions or code you ran.
-3. Write the test before the result: success test, kill test, must-not-move number. Then `burhan freeze`.
+3. Write the test before the result: success test, kill test, must-not-move number, the last in
+   every world the run tests. Then `burhan freeze`.
 4. Held-out data opens once, through `burhan eval -- <frozen command>`.
 5. Do not assume. Look it up, measure it, or log it with `burhan assume add` and label it.
    A measurement covers only the cases it ran (`--covers`).
 6. Label every statement: established, measured, inference, conjecture, open.
 7. Failures first. A kill test that fired stands as written.
-8. Compare against the control that differs only in the claimed factor.
+8. Compare against the control that differs only in the claimed factor. For trained models,
+   intervals resample seeds as well as data.
 9. Analysis invented after seeing results is exploration until confirmed on fresh data. So is
    your explanation of why a test passed or failed.
 10. Check the instrument before designing the method, and every baseline before blaming the model.

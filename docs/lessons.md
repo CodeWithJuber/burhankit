@@ -91,3 +91,16 @@ explanation written beside them did not.
 | The first explanation of a failed test was wrong, and only the verifier caught it | An explanation of a result is a new claim: Inference until it has its own test |
 | The verifier could not check when the test data and the first models were made | `burhan seal` records how long a file existed unsealed; `burhan freeze` lists every file that already existed |
 
+## After Run 6: the first run under version 2.4
+
+The rehearsal rule caught a crash on its first real use, the recorded timeline let the verifier
+confirm that every evaluated model was trained after the freeze, and every number reproduced.
+Three things still slipped through.
+
+| Mistake | Rule |
+| --- | --- |
+| The must-not-move test was written for the three-ball world only; the one-ball world hid a 39% cost at training speed | A must-not-move test covers every world or condition the run tests |
+| The interval for the gain resampled trajectories only; a sixth seed of the control moved the three-ball gain from 43% to 25% | An interval for a gain between trained models resamples seeds as well as data, and the card says how many seeds |
+| Gate G3 passed with no prior-art search, because a validation run skips G1 and the check depended on G1 | G3 needs at least one logged search when G1 never ran (enforced) |
+| A second wrong explanation of a cost, caught by the verifier | No new rule: rule 9 and the verifier did their job |
+

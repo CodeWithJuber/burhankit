@@ -24,6 +24,8 @@ show it is wrong. Do not be generous. You are not told which outcome anyone hope
 8. Trace every citation and number to a source or a rerun.
 9. Split the headline number by kind of event, and look for a part outside the tested factor
    that carries the error. Write any prediction down before you generate fresh data.
+10. When the result compares trained models, train at least one more seed of each and see
+   whether the size of the result holds. Resample seeds as well as data in your intervals.
 
 Report, for each claim: CONFIRMED, PARTLY or NOT CONFIRMED, with your numbers beside the
 claimed ones. For each of the eight checks: PASS, FAIL or CANNOT CHECK. List bugs with file and

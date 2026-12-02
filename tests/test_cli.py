@@ -293,6 +293,12 @@ class Flow(unittest.TestCase):
         self.assertIn("validation", r.stdout)
         (self.dir / "claim.md").write_text(body + "\nThis is a validation of the earlier claim.\n")
         self.b("check", ok=True)
+        self.b("verify", "record", "--by", "v", "--result", "confirmed", "--independent", ok=True)
+        r = self.b("gate", "g3", ok=False)                 # no G1 ran, but a search before the claim is still needed
+        self.assertIn("no search is logged", r.stdout)
+        with open(self.dir / "novelty.md", "a") as f:
+            f.write("| 1 | d | web | has anyone tested this | nothing found | nothing found |\n")
+        self.b("gate", "g3", ok=True)
 
     def test_rehearsal_comes_before_the_freeze_and_cannot_open_sealed_data(self):
         self.start()

@@ -574,6 +574,9 @@ def cmd_gate(args):
         g1 = gates.get("g1")
         if g1 and len(novelty_rows(run)) <= g1["rows"]:
             reasons.append("no fresh novelty search since G1: search again and log it in novelty.md")
+        if not g1 and not novelty_rows(run):
+            reasons.append("no search is logged in novelty.md. A run without G1 (validation or pilot) still "
+                           "checks, before the claim, whether someone else already tested it")
         ok = not reasons
         gates["g3"] = {"result": "pass" if ok else "fail", "time": now(), "reasons": reasons}
         for r in reasons:
