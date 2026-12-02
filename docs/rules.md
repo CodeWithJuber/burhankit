@@ -1,5 +1,7 @@
 # The rules
 
+![The research rules cover numerical provenance, pre-registration, fair comparison, separate review, and bounded claims.](../assets/diagrams/16-research-rules.webp)
+
 Seventeen rules. Each exists because a specific failure happened, to us or to someone else.
 The right-hand column says what in the kit enforces it. Rules the machine cannot check are
 marked "agent", and rest on the agent prompts and on the verifier.

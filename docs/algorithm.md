@@ -6,6 +6,8 @@ agent can resume from the files alone. If something is not in the files, it did 
 
 ## In one page
 
+![Full-mode flow from framing and mapping to novelty and worth gates, testing, verification, the final gate, the claim, and handoff.](../assets/diagrams/02-research-flow.webp)
+
 ```
 URA(problem P, budget B, depth d = 0):
   repeat:                                        the problem-choice loop
@@ -65,6 +67,8 @@ Every state opens with one question. The question is useful with or without a le
 
 ## The gates
 
+![Novelty and worth can return to framing. The last gate requires fresh prior-work search, evidence, and independent verification.](../assets/diagrams/13-gate-decisions.webp)
+
 **G1, novelty.** Search at least ten ways and log the closest works. A search that finds
 nothing is not proof of novelty. If coverage was limited, the verdict is provisional and the
 claim says so. Chase the nearest strong paper's citations and newest competitors, not only
@@ -82,6 +86,8 @@ standard written at G2? Has a separate verifier checked it?
 labelled a method pilot everywhere and never presented as research.
 
 ## S5 and S6: explore, then confirm
+
+![Explore on development data, set criteria, seal held-out data, freeze the plan, then run the evaluation and record its verdicts.](../assets/diagrams/03-frozen-evaluation.webp)
 
 Exploration is free: try things on development data, look at anything. Confirmation is strict:
 the tests are written, the card and evaluation are frozen, the held-out data is sealed, and the
@@ -105,6 +111,8 @@ Rules for the test, each learned from a run that went wrong:
 
 ## A: adjust by signed steps
 
+![Use one failure class to guide a signed adjustment. If it recurs or steps run out, start a smaller run on the stuck part.](../assets/diagrams/04-diagnose-adjust-recurse.webp)
+
 ```
 ADJUST(approach, gap G):
   pick ONE dimension to change: data, model, premise, tool, objective or representation
@@ -122,6 +130,8 @@ ADJUST(approach, gap G):
 
 ## S8: the eight checks
 
+![Package failures and evidence, run eight checks with a separate verifier, record the outcome, and take the final claim gate.](../assets/diagrams/06-independent-verification.webp)
+
 1. Clean rerun from scratch.
 2. Independent replication: another context, another seed, fresh data.
 3. Robustness across conditions and seeds.
@@ -135,6 +145,8 @@ The verifier receives every pre-registered verdict, failed ones first. It runs a
 every run that ends in a claim.
 
 ## Labels
+
+![The five evidence layers and the review status ladder from draft to accepted.](../assets/diagrams/15-claim-labels-and-status.webp)
 
 **Evidence layer** says what kind of statement it is: established (known before, with a source
 you opened), measured (this run, through the ledger), inference (follows by reasoning),

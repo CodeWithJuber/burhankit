@@ -1,5 +1,7 @@
 # One method, five kinds of research
 
+![Five research types with their required tests and frozen inputs, plus the full, light, pilot, and validation modes.](../assets/diagrams/08-research-types-and-modes.webp)
+
 `burhan init --type ...` changes what the problem card must hold. The loop is the same.
 
 | Type | Use it for | Success test (S) | Kill test (K) | Must-not-move (M) | What gets frozen and sealed |
