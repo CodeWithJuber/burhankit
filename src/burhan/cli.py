@@ -18,6 +18,7 @@ import math
 import operator
 import os
 import re
+import shutil
 import statistics
 import subprocess
 import sys
@@ -139,7 +140,62 @@ def get_run(args):
     root = find_root(getattr(args, "dir", None))
     if not root:
         die("no run found here. Start one with: burhan init")
-    return Run(root)
+    run = Run(root)
+    _release_sealed(run, only_if_stale=True)
+    return run
+
+
+def _held_dir(run):
+    return run.root / STATE_DIR / "held"
+
+
+def _hold_sealed(run):
+    """Move sealed files out of reach for the length of a rehearsal."""
+    held = _held_dir(run)
+    held.mkdir(parents=True, exist_ok=True)
+    (held / ".pid").write_text(str(os.getpid()))
+    for rel in run.state.get("sealed", {}):
+        src = run.root / rel
+        if src.is_file():
+            dst = held / rel
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            src.rename(dst)
+
+
+def _release_sealed(run, only_if_stale=False):
+    """Put sealed files back. With only_if_stale, do it only when the rehearsal that hid them is gone."""
+    held = _held_dir(run)
+    if not held.is_dir():
+        return
+    if only_if_stale:
+        try:
+            os.kill(int((held / ".pid").read_text()), 0)
+            return  # a rehearsal is still running
+        except (OSError, ValueError):
+            pass
+    for src in sorted(held.rglob("*")):
+        if src.is_file() and src.name != ".pid":
+            dst = run.root / src.relative_to(held)
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            if not dst.exists():
+                src.rename(dst)
+    shutil.rmtree(held, ignore_errors=True)
+
+
+def _manifest(run):
+    """Every file in the run folder with its size and time, so a verifier can check what existed when."""
+    out = []
+    for path in sorted(run.root.rglob("*")):
+        rel = path.relative_to(run.root).as_posix()
+        if path.is_file() and not rel.startswith((STATE_DIR + "/", ".git/")) and "__pycache__" not in rel:
+            stt = path.stat()
+            out.append({"file": rel, "bytes": stt.st_size,
+                        "modified": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(stt.st_mtime))})
+    return out
+
+
+def _frozen_shas(run, files):
+    return {f: sha256(run.root / f) for f in files if (run.root / f).is_file()}
 
 
 def card_tests(card_text):
@@ -444,6 +500,11 @@ def cmd_status(args):
     print("Next: " + next_step(run))
 
 
+def _needs_rehearsal(run):
+    """Full and validation runs with an evaluation script rehearse it before the freeze."""
+    return run.state.get("mode") in ("full", "validation") and "M" in TYPES[run.state["type"]]
+
+
 def next_step(run):
     st = run.state
     if run.gated and st["gates"].get("g1", {}).get("result") != "pass":
@@ -451,6 +512,9 @@ def next_step(run):
     if run.gated and st["gates"].get("g2", {}).get("result") != "pass":
         return "have a critic score the question, then burhan gate g2 --scores N,S,G,M,F --by NAME"
     if not st.get("freeze"):
+        if _needs_rehearsal(run) and not any(d["exit"] == 0 for d in st.get("dry", [])):
+            return ("finish card.md, seal held-out data (burhan seal FILE), rehearse the evaluation on "
+                    "development data (burhan dry -- <command>), then burhan freeze")
         return "finish card.md, seal held-out data (burhan seal FILE), then burhan freeze"
     if not st.get("evals") and not st.get("verdicts"):
         return "run the frozen evaluation once: burhan eval -- <command>"
@@ -544,7 +608,13 @@ def cmd_assume(args):
             if a["id"] == args.text:
                 if not args.how or not args.evidence:
                     die("resolve needs --how measured|sourced|dropped and --evidence '...'")
+                if args.how == "measured" and not args.covers:
+                    die("a measurement resolves an assumption only for the cases it covered. Say which: "
+                        "--covers 'the cases, range or conditions that were measured'. If the method will "
+                        "meet cases outside that, log them as a separate assumption.")
                 a.update(status=args.how, evidence=args.evidence, resolved=now())
+                if args.covers:
+                    a["covers"] = args.covers
                 run.save()
                 run.log("assume_resolved", **a)
                 print("%s resolved: %s" % (a["id"], args.how))
@@ -552,7 +622,8 @@ def cmd_assume(args):
         die("no assumption with id %s" % args.text)
     else:
         for a in items:
-            print("%s [%s] %s" % (a["id"], a["status"], a["text"]))
+            print("%s [%s] %s%s" % (a["id"], a["status"], a["text"],
+                                    ("  (covers: %s)" % a["covers"]) if a.get("covers") else ""))
         if not items:
             print("no assumptions logged")
 
@@ -576,7 +647,10 @@ def cmd_seal(args):
         if rel is None or not (run.root / rel).is_file():
             die("not a file inside the run folder: %s" % f)
         run.state["sealed"][rel] = sha256(run.root / rel)
-        print("sealed %s  sha256 %s" % (rel, run.state["sealed"][rel][:12]))
+        age = max(0, int(time.time() - (run.root / rel).stat().st_mtime))
+        run.state.setdefault("seal_times", {})[rel] = {"sealed": now(), "seconds_unsealed": age}
+        print("sealed %s  sha256 %s  (it existed for %d s before sealing; that is on record)"
+              % (rel, run.state["sealed"][rel][:12], age))
     run.save()
     run.log("seal", files=args.files)
     print("Sealed data stays closed until `burhan freeze`, and is then opened only by `burhan eval`.")
@@ -613,6 +687,12 @@ def cmd_freeze(args):
     if "M" in TYPES[st["type"]] and not st.get("sealed") and not args.no_sealed:
         errs.append("no held-out data is sealed (burhan seal FILE). If this run truly has none, "
                     "pass --no-sealed 'reason'; it is logged as a deviation")
+    if _needs_rehearsal(run) and not args.no_dry and not errs:
+        cur = _frozen_shas(run, files)
+        if not any(d["exit"] == 0 and d.get("files") == cur for d in st.get("dry", [])):
+            errs.append("no clean rehearsal of the evaluation as it now stands. Run it on development data: "
+                        "burhan dry -- <command>. If a rehearsal is truly impossible, pass --no-dry 'reason'; "
+                        "it is logged as a deviation")
     if errs:
         for e in errs:
             print("  - " + e)
@@ -621,11 +701,64 @@ def cmd_freeze(args):
                     "files": {f: {"sha": sha256(run.root / f), "unlocked": False} for f in ["card.md"] + files}}
     if args.no_sealed:
         run.deviation("no sealed held-out data: %s" % args.no_sealed, posthoc=False)
+    if args.no_dry and _needs_rehearsal(run):
+        run.deviation("evaluation frozen without a rehearsal: %s" % args.no_dry, posthoc=False)
+    present = _manifest(run)
+    (run.root / STATE_DIR / "manifest_freeze.json").write_text(json.dumps(present, indent=1) + "\n")
+    st["freeze"]["files_present"] = len(present)
     run.save()
     run.log("freeze", tests=list(tests), files=["card.md"] + files)
     print("Frozen: card.md and %s" % ", ".join(files))
     print("Tests on record: " + ", ".join(sorted(tests)))
     print("Next: burhan eval -- <the frozen evaluation command>")
+
+
+def cmd_dry(args):
+    """Rehearse the evaluation on development data. Sealed files are out of reach while it runs."""
+    run = get_run(args)
+    st = run.state
+    cmd = list(args.cmd or [])
+    if cmd and cmd[0] == "--":
+        cmd = cmd[1:]
+    if not cmd:
+        die("usage: burhan dry -- <the evaluation command, pointed at development data>")
+    files = [f for f in frozen_list((run.root / "card.md").read_text()) if (run.root / f).is_file()]
+    if not files:
+        die("name the evaluation script under 'Frozen files' on the card first")
+    joined = " ".join(cmd)
+    if not any(f in joined or Path(f).name in joined for f in files):
+        die("the rehearsal must run a file the card will freeze (%s)" % ", ".join(files))
+    shas = _frozen_shas(run, files)
+    hide = not st.get("evals")  # once the one evaluation has run, the data is open anyway
+    t0 = time.time()
+    if hide:
+        _hold_sealed(run)
+    try:
+        proc = subprocess.run(cmd, cwd=run.root, capture_output=True, text=True)
+    finally:
+        if hide:
+            _release_sealed(run)
+    dries = st.setdefault("dry", [])
+    n = len(dries) + 1
+    logp = run.root / STATE_DIR / ("dry_%d.log" % n)
+    logp.write_text(proc.stdout + ("\n--- stderr ---\n" + proc.stderr if proc.stderr else ""))
+    sys.stdout.write(proc.stdout[-6000:])
+    sys.stderr.write(proc.stderr[-3000:])
+    entry = {"n": n, "time": now(), "cmd": cmd, "exit": proc.returncode, "files": shas,
+             "seconds": round(time.time() - t0, 1), "log": "%s/dry_%d.log" % (STATE_DIR, n)}
+    dries.append(entry)
+    run.save()
+    run.log("dry", **entry)
+    print("\nburhan: rehearsal #%d finished with exit code %d in %.1f s (log: %s)"
+          % (n, proc.returncode, entry["seconds"], entry["log"]))
+    if hide and st.get("sealed"):
+        print("Sealed files were out of reach while it ran. A 'file not found' on one of them means the "
+              "rehearsal tried to open held-out data.")
+    if proc.returncode:
+        print("Fix it and rehearse again. The freeze needs a clean rehearsal of the script as it stands.")
+    else:
+        print("Time one unit of the real work the same way before you write the budget on the card.")
+    sys.exit(proc.returncode)
 
 
 def _accept_unlocked(run):
@@ -833,6 +966,15 @@ def cmd_verify(args):
         L += ["- %s: %s" % (d["id"], d["text"]) for d in st.get("deviations", [])] or ["- none"]
         L += ["", "## Open assumptions", ""]
         L += ["- %s: %s" % (a["id"], a["text"]) for a in st.get("assumptions", []) if a["status"] == "open"] or ["- none"]
+        L += ["", "## Assumptions marked as measured, and what the measurement covered", ""]
+        L += ["- %s: %s Covered: %s. Evidence: %s" % (a["id"], a["text"], a.get("covers", "NOT STATED"), a.get("evidence", ""))
+              for a in st.get("assumptions", []) if a["status"] == "measured"] or ["- none"]
+        L += ["", "## Timeline", "", "- card frozen: %s" % fz["time"]]
+        L += ["- %s existed for %d s before it was sealed" % (f, t["seconds_unsealed"])
+              for f, t in st.get("seal_times", {}).items()]
+        if fz.get("files_present") is not None:
+            L.append("- %d files existed at the freeze; they are listed with their times in %s/manifest_freeze.json. "
+                     "Check which models and results were made before the tests were fixed." % (fz["files_present"], STATE_DIR))
         L += ["", "## Claimed numbers", "", "| Id | Value | Source |", "| --- | --- | --- |"]
         ledger = load_ledger(run)
         for key in ledger:
@@ -939,7 +1081,7 @@ def hook(kind):
                   "after `burhan freeze`. Looking at it earlier would let the result shape the test.")
     if tool == "Bash":
         cmd = ti.get("command", "")
-        is_kit = re.search(r"(^|[\s;&|/])burhan(\.py)?\s+(seal|freeze|eval|status|check|verify)\b", cmd) is not None
+        is_kit = re.search(r"(^|[\s;&|/])burhan(\.py)?\s+(seal|freeze|eval|dry|status|check|verify)\b", cmd) is not None
         if not opened and not is_kit:
             for rel in sealed:
                 if _mentions(cmd, rel):
@@ -953,6 +1095,8 @@ def hook(kind):
         return 0
     if rel in sealed and (not opened or tool in WRITE_TOOLS):
         return deny(sealed_msg % rel)
+    if rel.startswith(STATE_DIR + "/held/"):
+        return deny("sealed data is set aside while a rehearsal runs.")
     if tool in WRITE_TOOLS:
         if rel.startswith(STATE_DIR + "/"):
             return deny("the run state is written only by the burhan CLI.")
@@ -994,6 +1138,7 @@ def main(argv=None):
     p.add_argument("text", nargs="?", help="the assumption (add) or its id (resolve)")
     p.add_argument("--how", choices=["measured", "sourced", "dropped"])
     p.add_argument("--evidence")
+    p.add_argument("--covers", help="for --how measured: the cases, range or conditions the measurement covered")
     p.set_defaults(fn=cmd_assume)
 
     p = sub.add_parser("source", help="log a source you actually opened")
@@ -1008,7 +1153,12 @@ def main(argv=None):
 
     p = sub.add_parser("freeze", help="freeze the card and the evaluation before any result")
     p.add_argument("--no-sealed", metavar="REASON")
+    p.add_argument("--no-dry", metavar="REASON", help="freeze without a rehearsal; logged as a deviation")
     p.set_defaults(fn=cmd_freeze)
+
+    p = sub.add_parser("dry", help="rehearse the evaluation on development data: burhan dry -- <command>")
+    p.add_argument("cmd", nargs=argparse.REMAINDER)
+    p.set_defaults(fn=cmd_dry)
 
     p = sub.add_parser("eval", help="run the frozen evaluation: burhan eval -- <command>")
     p.add_argument("--reason", help="needed for any run after the first")
@@ -1069,6 +1219,14 @@ def main(argv=None):
     for sp in sub.choices.values():
         sp.add_argument("--dir", help=argparse.SUPPRESS) if sp.prog.split()[-1] != "init" else None
 
+    argv = list(sys.argv[1:] if argv is None else argv)
+    # an expression may start with a minus sign; argparse would read it as a flag
+    for i, a in enumerate(argv[:-1]):
+        if a == "--":
+            break
+        if a == "--expr" and argv[i + 1].startswith("-"):
+            argv[i:i + 2] = ["--expr=" + argv[i + 1]]
+            break
     args = ap.parse_args(argv)
     if not args.command:
         ap.print_help()

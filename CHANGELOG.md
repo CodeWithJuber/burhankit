@@ -2,7 +2,20 @@
 
 ## Unreleased
 
+Implements the Universal Research Algorithm, version 2.4.
+
 - `--mode validation` for runs that test an existing claim under new conditions.
+- `burhan dry -- COMMAND` rehearses the evaluation on development data with sealed files out of
+  reach. Full and validation runs cannot freeze without a clean rehearsal of the frozen files
+  as they stand (`--no-dry REASON` logs a deviation instead).
+- Rule 17, and wider wording for rules 10 and 16. Their origin is in `docs/lessons.md`.
+- A ledger expression may start with a minus sign.
+- `burhan assume resolve --how measured` needs `--covers`, the cases the measurement covered.
+- `burhan seal` records how long each file existed before sealing, `burhan freeze` writes a
+  list of every file that already existed, and `burhan verify pack` gives both to the verifier
+  with the coverage of each measured assumption.
+- Wider wording for rules 3, 5, 8, 9 and 11, from the first independent verification of a run
+  made with the kit.
 
 ## 0.1.0
 

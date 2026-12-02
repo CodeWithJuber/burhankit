@@ -34,10 +34,10 @@ with the host.
 flowchart TB
     Person["Person / researcher"]
     Agent["Any agent or chat AI<br/>Claude Code, Codex, Cursor, Gemini,<br/>ChatGPT, Claude chat, Copilot"]
-    CLI["burhan CLI<br/>Python 3.11+, stdlib only<br/>init, gate, seal, freeze, eval,<br/>evidence, verdict, check, verify"]
+    CLI["burhan CLI<br/>Python 3.11+, stdlib only<br/>init, gate, seal, dry, freeze, eval,<br/>evidence, verdict, check, verify"]
     Run["Run folder<br/>card.md, novelty.md, claim.md<br/>evidence.json, .burhan/state.json<br/>.burhan/log.jsonl"]
     Plugin["Claude Code plugin<br/>7 skills, 5 agents, 3 hooks"]
-    Rules["AGENTS.md rules file<br/>16 rules, in every run"]
+    Rules["AGENTS.md rules file<br/>17 rules, in every run"]
     Git["Git + CI<br/>pre-commit hook, burhan check"]
     Verifier["Independent verifier<br/>separate context or person<br/>failures first"]
 
@@ -56,14 +56,14 @@ flowchart TB
 
 | Layer | What it is | Where it lives |
 | --- | --- | --- |
-| Method | The Universal Research Algorithm v2.3: 11 states, 3 gates, 16 rules | [docs/algorithm.md](docs/algorithm.md), [docs/rules.md](docs/rules.md) |
+| Method | The Universal Research Algorithm v2.4: 11 states, 3 gates, 17 rules | [docs/algorithm.md](docs/algorithm.md), [docs/rules.md](docs/rules.md) |
 | CLI | `burhan` — one small Python tool, standard library only. No model, no network, no account | `src/burhan/cli.py`, `src/burhan/stats.py` |
 | Run folder | Every state writes a file, so a new agent can resume from the files alone. If it is not in the files, it did not happen | `card.md`, `novelty.md`, `claim.md`, `evidence.json`, `.burhan/` |
 | Plugin | Skills, agents and hooks for Claude Code | `skills/`, `agents/`, `hooks/` |
-| Rules file | The 16 rules as plain text, dropped into every run | `src/burhan/templates/AGENTS.md` |
+| Rules file | The 17 rules as plain text, dropped into every run | `src/burhan/templates/AGENTS.md` |
 | Enforcement | Hooks block accidents in Claude Code; `burhan check` catches them everywhere else; the independent verifier is the real defence | `hooks/hooks.json`, `hooks/git/pre-commit` |
 
-## The research flow — URA v2.3
+## The research flow — URA v2.4
 
 ![Full-mode flow from framing and mapping to novelty and worth gates, testing, verification, the final gate, the claim, and handoff.](assets/diagrams/02-research-flow.webp)
 
@@ -93,7 +93,7 @@ flowchart LR
 Two loops matter. The outer loop is the problem-choice loop: S0, S1, G1, G2 repeat
 until both gates pass, or after 5 returns the run reports the best candidates and stops.
 The inner loop is the test loop: S5 Ladder (plain idea, first maths, fit to data, theory
-or proof, algorithm), S6 Test (frozen evaluation, once, on sealed data), then Diagnose
+or proof, algorithm), S6 Test (a rehearsal on development data, then the frozen evaluation, once, on sealed data), then Diagnose
 (name one failure class), Adjust (change one thing by a signed step: +10, +20, reverse
 -10, halve), and Recurse (the stuck part becomes a new run with half the budget) if the
 same failure class appears twice or the steps run out.
@@ -119,7 +119,7 @@ same failure class appears twice or the steps run out.
 | S10 Hand off | Have I returned the trust? | The run folder, resumable by a new agent |
 
 Full algorithm, with the adjust-by-signed-steps procedure and the eight verify checks:
-[docs/algorithm.md](docs/algorithm.md). The 16 rules: [docs/rules.md](docs/rules.md).
+[docs/algorithm.md](docs/algorithm.md). The 17 rules: [docs/rules.md](docs/rules.md).
 
 ## What it enforces
 
@@ -134,7 +134,7 @@ Full algorithm, with the adjust-by-signed-steps procedure and the eight verify c
 | An invented reference | Every cited link must be logged as opened |
 | "It is new" with no search | A novelty gate needs logged searches, and repeats before the claim |
 
-Sixteen rules in all: [docs/rules.md](docs/rules.md). The method behind them:
+Seventeen rules in all: [docs/rules.md](docs/rules.md). The method behind them:
 [docs/algorithm.md](docs/algorithm.md). How each rule was earned from a real mistake:
 [docs/lessons.md](docs/lessons.md).
 
@@ -171,6 +171,7 @@ burhan assume add "the two groups were sampled the same way"
 
 # 3. Write the tests on the card BEFORE any held-out result. Then lock everything.
 burhan seal data/heldout.json
+burhan dry -- python evaluate.py data/dev.json      # rehearse on development data
 burhan freeze
 
 # 4. Open the held-out data once, through the frozen evaluation.
@@ -216,7 +217,7 @@ Follow the Burhan research method for this whole chat.
 
 Then work in the chat the same way: frame the problem, map prior work, test, report
 failures first, bound the claim. For a full run, paste the rules file
-(`src/burhan/templates/AGENTS.md` in this repo) or the 16 rules in
+(`src/burhan/templates/AGENTS.md` in this repo) or the 17 rules in
 [docs/rules.md](docs/rules.md) into the chat as context.
 
 Honest limit: in a chat there are no hooks and no sealed data. The method is followed

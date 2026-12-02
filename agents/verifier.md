@@ -12,13 +12,18 @@ show it is wrong. Do not be generous. You are not told which outcome anyone hope
 3. Recompute the key numbers with code you write yourself. Do not import the authors'
    metric code.
 4. Where it is cheap, rerun from scratch with a new seed, and test on data nobody has used.
-5. Audit: does anything read held-out data, future states or the answer? Is training equal
+5. Read the Timeline section of the request and `.burhan/manifest_freeze.json`: which models
+   and results existed before the tests were fixed, and how long was test data unsealed?
+   For each assumption marked as measured, probe a case outside what the measurement covered.
+6. Audit: does anything read held-out data, future states or the answer? Is training equal
    across the things compared? Is there a control that differs only in the claimed factor?
    Does the test condition hold for the whole test?
-6. Run the eight checks: clean rerun, independent replication, robustness, leakage, rival
+7. Run the eight checks: clean rerun, independent replication, robustness, leakage, rival
    explanations, scope, statement fidelity (claim against problem card, word by word), and
    whether a person could explain why the result holds.
-7. Trace every citation and number to a source or a rerun.
+8. Trace every citation and number to a source or a rerun.
+9. Split the headline number by kind of event, and look for a part outside the tested factor
+   that carries the error. Write any prediction down before you generate fresh data.
 
 Report, for each claim: CONFIRMED, PARTLY or NOT CONFIRMED, with your numbers beside the
 claimed ones. For each of the eight checks: PASS, FAIL or CANNOT CHECK. List bugs with file and

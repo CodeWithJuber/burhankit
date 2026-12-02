@@ -16,7 +16,9 @@ TODO a paragraph a non-specialist could repeat back
 TODO written by the human: why this problem
 
 ## Gap measure
-TODO the number or state that says how far we are: loss, error rate, failing cases, open lemmas
+TODO the number or state that says how far we are: loss, error rate, failing cases, open lemmas.
+Also what a probe of the instrument showed before you designed anything: the noise floor, and
+how the world or the data actually behaves.
 
 ## Strongest baseline
 TODO the best existing answer, and the control that differs from your method only in the claimed factor
@@ -42,4 +44,4 @@ TODO what is used to build, what is held out, which seeds. Seal held-out files w
 TODO every hint, prior or built-in structure the method is handed
 
 ## Budget
-TODO time, compute, how deep a stuck part may recurse
+TODO time and compute, worked out from one timed unit of the real work; how deep a stuck part may recurse

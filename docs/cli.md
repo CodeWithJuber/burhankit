@@ -11,15 +11,16 @@
 | `burhan gate g1 --verdict new\|open\|variant\|known [--provisional]` | Novelty gate. Needs 10 logged searches (3 in light mode) |
 | `burhan gate g2 --scores N,S,G,M,F --by NAME [--standard "..."]` | Worth gate. Pass at 7 or more, no zero on novelty or significance |
 | `burhan gate g3` | Before the claim: all checks, verification, a fresh search |
-| `burhan assume add "..."` / `resolve ID --how measured\|sourced\|dropped --evidence "..."` / `list` | The assumptions log |
+| `burhan assume add "..."` / `resolve ID --how measured\|sourced\|dropped --evidence "..." [--covers "..."]` / `list` | The assumptions log. `--how measured` needs `--covers`: the cases the measurement covered |
 | `burhan source add URL` | Log a source you opened |
-| `burhan seal FILE...` | Seal held-out data until the frozen evaluation |
-| `burhan freeze [--no-sealed REASON]` | Lock the card and the files it lists under "Frozen files" |
+| `burhan seal FILE...` | Seal held-out data until the frozen evaluation. Records how long each file existed before sealing |
+| `burhan dry -- COMMAND` | Rehearse the evaluation on development data. Sealed files are moved out of reach while it runs |
+| `burhan freeze [--no-sealed REASON] [--no-dry REASON]` | Lock the card and the files it lists under "Frozen files". Full and validation runs need a clean rehearsal of those files as they stand |
 | `burhan eval [--reason "..."] -- COMMAND` | Run the frozen evaluation. A second run needs a reason and becomes a deviation |
 | `burhan amend FILE --reason "..."` | Unlock a frozen file and log deviation `D1`, `D2` ... |
 | `burhan verdict ID pass\|fail [--evidence E1,E2]` | Record the outcome of a test on the card |
 | `burhan evidence add ID --source file.json#key.path` | A number read from a JSON results file |
-| `burhan evidence add ID --expr "100 * (1 - E1 / E2)"` | A number computed from other ledger entries |
+| `burhan evidence add ID --expr "100 * (1 - E1 / E2)"` | A number computed from other ledger entries. It may start with a minus sign |
 | `burhan evidence add ID --const 3` | A design constant |
 | `burhan evidence show` | Every ledger entry with its current value |
 | `burhan render` | Write `claim.rendered.md` with numbers filled in and a provenance table |

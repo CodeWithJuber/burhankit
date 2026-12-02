@@ -1,6 +1,6 @@
 # The algorithm
 
-Burhan implements the Universal Research Algorithm (URA), version 2.3. It is a state machine an
+Burhan implements the Universal Research Algorithm (URA), version 2.4. It is a state machine an
 AI agent, or a person, can follow on any research problem. Each state writes a file, so a new
 agent can resume from the files alone. If something is not in the files, it did not happen.
 
@@ -24,7 +24,7 @@ URA(problem P, budget B, depth d = 0):
      keep several candidates alive, and keep them different
      repeat:
         S5 LADDER   plain idea -> first maths -> fit to data -> theory or proof -> algorithm
-        S6 TEST     frozen evaluation: success, kill and must-not-move tests; errors split by event
+        S6 TEST     rehearse, freeze, evaluate once: success, kill, must-not-move; errors split by event
         if the gap is closed: leave the loop
         D  DIAGNOSE  name one failure class; a perfect result is checked for an artefact first
         A  ADJUST    change one thing by a signed step: +10, +20; reverse -10; halve; planned jump

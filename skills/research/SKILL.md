@@ -20,15 +20,19 @@ Run `burhan status` whenever you are unsure what comes next.
 3. Write the test before the result: success test, kill test, must-not-move number. Then `burhan freeze`.
 4. Held-out data opens once, through `burhan eval -- <frozen command>`.
 5. Do not assume. Look it up, measure it, or log it with `burhan assume add` and label it.
+   A measurement covers only the cases it ran (`--covers`).
 6. Label every statement: established, measured, inference, conjecture, open.
 7. Failures first. A kill test that fired stands as written.
 8. Compare against the control that differs only in the claimed factor.
-9. Analysis invented after seeing results is exploration until confirmed on fresh data.
-10. Check the instrument and every baseline before blaming the model.
+9. Analysis invented after seeing results is exploration until confirmed on fresh data. So is
+   your explanation of why a test passed or failed.
+10. Check the instrument before designing the method, and every baseline before blaming the model.
 11. You do not grade your own work. Use the `verifier` agent with a separate context.
 12. Cite only what you opened (`burhan source add URL`). Never invent a reference.
 13. Never refuse and never fake. Name the barrier, the missing tool or the weaker version.
-14. Log deviations (`burhan amend FILE --reason`), and bound the claim to what was tested.
+14. Log deviations (`burhan amend FILE --reason`), and bound the claim to what was tested,
+    naming the properties of the test setting the effect depends on.
+15. Rehearse the evaluation on development data before the freeze (`burhan dry -- <command>`).
 
 ## The run
 
