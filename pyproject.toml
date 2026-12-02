@@ -7,7 +7,7 @@ name = "burhankit"
 version = "0.1.0"
 description = "A research kit for AI agents that will not claim what it has not proved."
 readme = "README.md"
-requires-python = ">=3.9"
+requires-python = ">=3.11"
 license = { text = "MIT" }
 authors = [{ name = "Juber Shaikh" }]
 keywords = ["research", "reproducibility", "pre-registration", "verification", "ai-agents"]

@@ -30,7 +30,7 @@ Sixteen rules in all: [docs/rules.md](docs/rules.md). The method behind them:
 
 ## What is in the kit
 
-- **`burhan` CLI**: one small Python tool, standard library only. Works with any agent or none.
+- **`burhan` CLI**: one small Python tool, standard library only (Python 3.11 or newer). Works with any agent or none.
 - **Claude Code plugin**: skills (`/burhan:start`, `gate`, `test`, `claim`, `verify`, `status`),
   five agents (verifier, critic, librarian, generator, lens reader) and three hooks.
 - **`AGENTS.md` rules file**: dropped into every run, read by any agent that supports it.

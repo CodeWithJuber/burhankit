@@ -2,7 +2,7 @@
 
 ## Ground rules
 
-- Standard library only. The kit must run anywhere Python 3.9 runs, with nothing to install.
+- Standard library only. The kit must run on Python 3.11 or newer with nothing to install.
 - A new rule needs three things: the mistake that earned it (add it to `docs/lessons.md`),
   the check or hook that enforces it, and a test.
 - Never weaken a check to make an example pass. Change the example.

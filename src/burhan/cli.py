@@ -1,4 +1,4 @@
-"""Burhan command line. Standard library only, Python 3.9+.
+"""Burhan command line. Standard library only. Tested on Python 3.11 and 3.13.
 
 A run lives in one folder:
 

@@ -5,7 +5,7 @@ This repository is the Burhan research kit: a Python CLI (`src/burhan`), a Claud
 
 - Run `python3 -m unittest discover -s tests -v` before any commit. Run
   `python3 scripts/burhan check` inside `examples/median-of-means` too.
-- Standard library only. Python 3.9 compatible.
+- Standard library only. Python 3.11 or newer.
 - The rules agents follow when doing research with the kit are in
   `src/burhan/templates/AGENTS.md`. That file is copied into every run. Keep it, `docs/rules.md`
   and `skills/research/SKILL.md` in agreement.
