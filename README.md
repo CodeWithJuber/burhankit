@@ -1,5 +1,10 @@
 # Burhan
 
+[![CI](https://github.com/CodeWithJuber/burhankit/actions/workflows/ci.yml/badge.svg)](https://github.com/CodeWithJuber/burhankit/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue.svg)](https://www.python.org/downloads/)
+[![Version 0.1.0](https://img.shields.io/badge/version-0.1.0-teal.svg)](pyproject.toml)
+
 **A research kit for AI agents that will not claim what it has not proved.**
 
 Burhan (بُرْهَان) means proof. The name comes from a challenge in the Quran,
