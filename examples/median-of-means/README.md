@@ -1,5 +1,7 @@
 # Worked example: median-of-means against the mean
 
+![The worked pilot leads with a failed Gaussian guard test, then reports lower heavy-tailed error and its limits.](../../assets/diagrams/10-median-of-means-pilot.webp)
+
 A complete run, small enough to read in ten minutes. It is a method pilot: the result is
 textbook material, and the point is to show the kit at work.
 

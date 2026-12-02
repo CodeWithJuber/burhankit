@@ -11,6 +11,8 @@ exactly as strictly.
 
 ## The Quranic lens
 
+![Describe a situation, find and read passages with a named translation and tafsir, then log a reflection. Any research idea follows the usual tests.](../assets/diagrams/09-quranic-lens.webp)
+
 The author of this kit works with the Quran as his lens. `burhan init --lens quranic` adds
 `lens.md` to the run. The name of the kit comes from it: burhan means proof. In
 [2:111](https://quran.com/2:111) the phrase is هَاتُوا۟ بُرْهَـٰنَكُمْ, which Abdel Haleem's
