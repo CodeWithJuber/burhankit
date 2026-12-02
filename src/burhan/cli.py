@@ -121,6 +121,12 @@ class Run:
     def pilot(self):
         return self.state.get("mode") == "pilot"
 
+    @property
+    def gated(self):
+        """Full and light runs pass G1 and G2. A pilot practises on a known result; a validation
+        run tests an existing claim under new conditions, so novelty was gated in the parent run."""
+        return self.state.get("mode") in ("full", "light")
+
     def deviation(self, text, posthoc):
         devs = self.state.setdefault("deviations", [])
         d = {"id": "D%d" % (len(devs) + 1), "time": now(), "text": text, "after_eval": bool(posthoc)}
@@ -271,7 +277,7 @@ def run_checks(run, strict_numbers=False):
     """Every rule the kit can check by machine. Returns (errors, warnings)."""
     E, W = [], []
     st, root = run.state, run.root
-    if not run.pilot:
+    if run.gated:
         for g in ("g1", "g2"):
             if st.get("gates", {}).get(g, {}).get("result") != "pass":
                 E.append("gate %s has not passed (burhan gate %s ...)" % (g.upper(), g))
@@ -372,6 +378,8 @@ def run_checks(run, strict_numbers=False):
             E.append("a method pilot cannot rise above 'claimed'")
         if "method pilot" not in text.lower():
             E.append("a method pilot must say 'method pilot' in the claim")
+    if st.get("mode") == "validation" and "validation" not in text.lower():
+        E.append("a validation run must name the claim it tests (say 'validation of ...')")
     return E, W
 
 
@@ -438,9 +446,9 @@ def cmd_status(args):
 
 def next_step(run):
     st = run.state
-    if not run.pilot and st["gates"].get("g1", {}).get("result") != "pass":
+    if run.gated and st["gates"].get("g1", {}).get("result") != "pass":
         return "log at least the required searches in novelty.md, then burhan gate g1 --verdict new|open|variant|known"
-    if not run.pilot and st["gates"].get("g2", {}).get("result") != "pass":
+    if run.gated and st["gates"].get("g2", {}).get("result") != "pass":
         return "have a critic score the question, then burhan gate g2 --scores N,S,G,M,F --by NAME"
     if not st.get("freeze"):
         return "finish card.md, seal held-out data (burhan seal FILE), then burhan freeze"
@@ -463,8 +471,9 @@ def cmd_gate(args):
     run = get_run(args)
     st = run.state
     gates = st.setdefault("gates", {})
-    if run.pilot and args.gate in ("g1", "g2"):
-        print("This run is a method pilot: gates G1 and G2 are skipped, and it is never presented as research.")
+    if not run.gated and args.gate in ("g1", "g2"):
+        print("Gates G1 and G2 are skipped in %s mode. A pilot is never presented as research; "
+              "a validation run names the claim it tests." % st["mode"])
         return
     if args.gate == "g1":
         if not args.verdict:
@@ -597,7 +606,7 @@ def cmd_freeze(args):
     for f in files:
         if not (run.root / f).is_file():
             errs.append("frozen file not found: %s" % f)
-    if not run.pilot:
+    if run.gated:
         for g in ("g1", "g2"):
             if st["gates"].get(g, {}).get("result") != "pass":
                 errs.append("gate %s has not passed" % g.upper())
@@ -962,7 +971,7 @@ def main(argv=None):
     p = sub.add_parser("init", help="start a run in this folder")
     p.add_argument("dir", nargs="?")
     p.add_argument("--type", choices=sorted(TYPES), default="empirical")
-    p.add_argument("--mode", choices=["full", "light", "pilot"], default="full")
+    p.add_argument("--mode", choices=["full", "light", "pilot", "validation"], default="full")
     p.add_argument("--lens", choices=["none"] + sorted(f.stem[5:] for f in TEMPLATES.glob("lens_*.md")), default="none")
     p.set_defaults(fn=cmd_init)
 

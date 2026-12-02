@@ -269,6 +269,22 @@ class Flow(unittest.TestCase):
         self.assertIn("method pilot", r.stdout)
 
 
+    def test_validation_mode_skips_novelty_gates_but_must_name_its_parent(self):
+        self.b("init", "--mode", "validation", ok=True)
+        (self.dir / "card.md").write_text(CARD)
+        (self.dir / "evaluate.py").write_text("print('ok')\n")
+        self.b("freeze", "--no-sealed", "toy", ok=True)
+        self.b("eval", "--", sys.executable, "evaluate.py", ok=True)
+        for t in ("S1", "K1", "M1", "P1"):
+            self.b("verdict", t, "pass", ok=True)
+        body = CLAIM.format(status="claimed", failed="Nothing failed.", number="some", open="none", devs="D1: no sealed data.")
+        (self.dir / "claim.md").write_text(body)
+        r = self.b("check", ok=False)
+        self.assertIn("validation", r.stdout)
+        (self.dir / "claim.md").write_text(body + "\nThis is a validation of the earlier claim.\n")
+        self.b("check", ok=True)
+
+
 class Units(unittest.TestCase):
     def test_safe_eval(self):
         self.assertAlmostEqual(safe_eval("100 * (1 - a / b)", {"a": 1.0, "b": 4.0}.__getitem__), 75.0)

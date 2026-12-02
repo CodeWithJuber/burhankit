@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- `--mode validation` for runs that test an existing claim under new conditions.
+
 ## 0.1.0
 
 First release. Implements the Universal Research Algorithm, version 2.3.

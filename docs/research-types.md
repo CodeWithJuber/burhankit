@@ -23,3 +23,7 @@ Notes by type:
   quick loops with an automatic evaluator.
 - **Pilot mode** (`--mode pilot`) is practice on a known result. It skips G1 and G2, its claim
   cannot rise above `claimed`, and it must say "method pilot".
+- **Validation mode** (`--mode validation`) tests an existing claim under new conditions: a
+  new data source, a world you did not design, an independent replication. Novelty was gated
+  in the parent run, so G1 and G2 are skipped. Everything else applies, and the claim must
+  name the claim it validates. This mode was added after the kit's first real use needed it.
