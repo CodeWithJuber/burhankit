@@ -1,6 +1,6 @@
 # The rules
 
-Sixteen rules. Each exists because a specific failure happened, to us or to someone else.
+Seventeen rules. Each exists because a specific failure happened, to us or to someone else.
 The right-hand column says what in the kit enforces it. Rules the machine cannot check are
 marked "agent", and rest on the agent prompts and on the verifier.
 
@@ -15,13 +15,14 @@ marked "agent", and rest on the agent prompts and on the verifier.
 | 7 | Failures first; a fired kill test stands | The temptation is to argue a failed test away | Every failed test id must appear under "What failed"; changing a verdict is a logged deviation |
 | 8 | Compare against the control that differs only in the claimed factor | A large gain over a weak baseline says nothing about the mechanism | agent, verifier |
 | 9 | After-the-fact analysis is exploration | Patterns found by looking are not predictions | agent; reruns and amendments are logged and must be reported |
-| 10 | Check the instrument before blaming the model | References and baselines break when the setting changes | agent, card template |
+| 10 | Check the instrument before designing the method, and before blaming the model | References and baselines break when the setting changes, and a method built for an assumed world fails in the real one | agent, card template |
 | 11 | A named condition holds for the whole test | A "fast" test that slows down is mostly a slow test | agent, verifier |
 | 12 | You do not grade your own work | The builder shares the builder's blind spots | Status above `claimed` needs `burhan verify record --independent` |
 | 13 | Cite only what you opened | Invented references look exactly like real ones | Every URL in `claim.md` must be logged with `burhan source add` or appear in `novelty.md` |
 | 14 | Never refuse, never fake | Refusing and faking are the two cheap ways out | agent |
 | 15 | Log every deviation | Quiet changes to the plan are how pre-registration dies | Frozen files are locked by the hook; `burhan amend` logs a `D` id the claim must report |
-| 16 | Bound the claim; list what was given | A claim grows in the retelling | `claim.md` needs Scope and "Given, not learned" |
+| 16 | Bound the claim; list what was given | A claim grows in the retelling, and a gain measured in a setting you built can belong to the setting | `claim.md` needs Scope and "Given, not learned"; the agent names the properties of the setting the effect depends on |
+| 17 | Rehearse the evaluation before the freeze | A crash found after the freeze costs an amendment or a second look at the test data | `burhan dry` runs it with sealed files out of reach; `burhan freeze` needs a clean rehearsal of the script as it stands |
 
 ## Three questions to ask before any sentence in a report
 

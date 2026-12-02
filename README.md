@@ -24,7 +24,7 @@ analysis, engineering benchmarks, mathematics, literature reviews.
 | An invented reference | Every cited link must be logged as opened |
 | "It is new" with no search | A novelty gate needs logged searches, and repeats before the claim |
 
-Sixteen rules in all: [docs/rules.md](docs/rules.md). The method behind them:
+Seventeen rules in all: [docs/rules.md](docs/rules.md). The method behind them:
 [docs/algorithm.md](docs/algorithm.md). How each rule was earned from a real mistake:
 [docs/lessons.md](docs/lessons.md).
 
@@ -61,6 +61,7 @@ burhan assume add "the two groups were sampled the same way"
 
 # 3. Write the tests on the card BEFORE any held-out result. Then lock everything.
 burhan seal data/heldout.json
+burhan dry -- python evaluate.py data/dev.json      # rehearse on development data
 burhan freeze
 
 # 4. Open the held-out data once, through the frozen evaluation.

@@ -2,7 +2,14 @@
 
 ## Unreleased
 
+Implements the Universal Research Algorithm, version 2.4.
+
 - `--mode validation` for runs that test an existing claim under new conditions.
+- `burhan dry -- COMMAND` rehearses the evaluation on development data with sealed files out of
+  reach. Full and validation runs cannot freeze without a clean rehearsal of the frozen files
+  as they stand (`--no-dry REASON` logs a deviation instead).
+- Rule 17, and wider wording for rules 10 and 16. Their origin is in `docs/lessons.md`.
+- A ledger expression may start with a minus sign.
 
 ## 0.1.0
 

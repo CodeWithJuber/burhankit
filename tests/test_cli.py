@@ -115,9 +115,14 @@ class Flow(unittest.TestCase):
         self.b("init", ok=True)
         (self.dir / "card.md").write_text(CARD)
         (self.dir / "heldout.json").write_text(json.dumps({"a": 2.0, "b": 1.5, "ta": 10.0, "tb": 11.0}))
+        (self.dir / "dev.json").write_text(json.dumps({"a": 3.0, "b": 2.5, "ta": 10.0, "tb": 10.5}))
         (self.dir / "evaluate.py").write_text(
-            "import json\nd = json.load(open('heldout.json'))\n"
-            "json.dump({'a': d['a'], 'b': d['b'], 'ta': d['ta'], 'tb': d['tb']}, open('results.json', 'w'))\nprint('done')\n")
+            "import json, sys\nsrc = sys.argv[1] if len(sys.argv) > 1 else 'heldout.json'\nd = json.load(open(src))\n"
+            "out = 'results.json' if src == 'heldout.json' else 'results_dev.json'\n"
+            "json.dump({'a': d['a'], 'b': d['b'], 'ta': d['ta'], 'tb': d['tb']}, open(out, 'w'))\nprint('done')\n")
+
+    def dry(self, ok=True):
+        return self.b("dry", "--", sys.executable, "evaluate.py", "dev.json", ok=ok)
 
     def gates(self):
         rows = "".join("| %d | 2026-01-01 | web | query %d | nothing found | open |\n" % (i, i) for i in range(10))
@@ -130,6 +135,7 @@ class Flow(unittest.TestCase):
         self.start()
         self.gates()
         self.b("seal", "heldout.json", ok=True)
+        self.dry()
         self.b("freeze", ok=True)
         self.b("eval", "--", sys.executable, "evaluate.py", ok=True)
         self.b("evidence", "add", "E1", "--source", "results.json#a", ok=True)
@@ -173,6 +179,7 @@ class Flow(unittest.TestCase):
         r = self.hook("pre-tool", tool_name="Bash", tool_input={"command": "python3 train.py"})
         self.assertEqual(r.stdout.strip(), "")
         self.b("eval", "--", sys.executable, "evaluate.py", ok=False)  # not frozen yet
+        self.dry()
         self.b("freeze", ok=True)
         r = self.hook("pre-tool", tool_name="Edit", tool_input={"file_path": str(self.dir / "evaluate.py")})
         self.assertIn("frozen", r.stdout)
@@ -186,6 +193,7 @@ class Flow(unittest.TestCase):
         self.start()
         self.gates()
         self.b("seal", "heldout.json", ok=True)
+        self.dry()
         self.b("freeze", ok=True)
         r = self.b("eval", "--", sys.executable, "-c", "print(1)", ok=False)
         self.assertIn("frozen file", r.stderr)
@@ -273,6 +281,8 @@ class Flow(unittest.TestCase):
         self.b("init", "--mode", "validation", ok=True)
         (self.dir / "card.md").write_text(CARD)
         (self.dir / "evaluate.py").write_text("print('ok')\n")
+        self.b("freeze", "--no-sealed", "toy", ok=False)           # a validation run rehearses too
+        self.b("dry", "--", sys.executable, "evaluate.py", ok=True)
         self.b("freeze", "--no-sealed", "toy", ok=True)
         self.b("eval", "--", sys.executable, "evaluate.py", ok=True)
         for t in ("S1", "K1", "M1", "P1"):
@@ -283,6 +293,52 @@ class Flow(unittest.TestCase):
         self.assertIn("validation", r.stdout)
         (self.dir / "claim.md").write_text(body + "\nThis is a validation of the earlier claim.\n")
         self.b("check", ok=True)
+
+    def test_rehearsal_comes_before_the_freeze_and_cannot_open_sealed_data(self):
+        self.start()
+        self.gates()
+        self.b("seal", "heldout.json", ok=True)
+        before = (self.dir / "heldout.json").read_bytes()
+        r = self.b("freeze", ok=False)
+        self.assertIn("rehearsal", r.stdout)
+        r = self.b("dry", "--", sys.executable, "evaluate.py", ok=False)   # defaults to the sealed file
+        self.assertIn("out of reach", r.stdout)
+        self.assertFalse((self.dir / "results.json").exists())            # nothing was computed from it
+        self.assertEqual((self.dir / "heldout.json").read_bytes(), before)  # and it is back in place
+        self.assertFalse((self.dir / ".burhan" / "held").exists())
+        self.b("freeze", ok=False)                                        # a failed rehearsal does not count
+        self.dry()
+        with open(self.dir / "evaluate.py", "a") as f:
+            f.write("# changed after the rehearsal\n")
+        self.b("freeze", ok=False)                                        # the script that was rehearsed is not this one
+        self.dry()
+        self.b("freeze", ok=True)
+        self.b("eval", "--", sys.executable, "evaluate.py", ok=True)
+
+    def test_freezing_without_a_rehearsal_is_a_logged_deviation(self):
+        self.start()
+        self.gates()
+        self.b("seal", "heldout.json", ok=True)
+        self.b("freeze", "--no-dry", "the evaluation needs the full test set to run at all", ok=True)
+        state = json.loads((self.dir / ".burhan" / "state.json").read_text())
+        self.assertIn("without a rehearsal", state["deviations"][0]["text"])
+
+    def test_a_stale_rehearsal_gives_sealed_files_back(self):
+        self.start()
+        self.b("seal", "heldout.json", ok=True)
+        held = self.dir / ".burhan" / "held"
+        held.mkdir()
+        (self.dir / "heldout.json").rename(held / "heldout.json")
+        (held / ".pid").write_text("999999999")                           # a rehearsal that died
+        self.b("status", ok=True)
+        self.assertTrue((self.dir / "heldout.json").is_file())
+        self.assertFalse(held.exists())
+
+    def test_an_expression_may_start_with_a_minus_sign(self):
+        self.to_verdicts()
+        self.b("evidence", "add", "E4", "--expr", "-E3", ok=True)
+        r = self.b("evidence", "show", ok=True)
+        self.assertIn("-25", r.stdout)
 
 
 class Units(unittest.TestCase):

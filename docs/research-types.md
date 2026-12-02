@@ -27,3 +27,6 @@ Notes by type:
   new data source, a world you did not design, an independent replication. Novelty was gated
   in the parent run, so G1 and G2 are skipped. Everything else applies, and the claim must
   name the claim it validates. This mode was added after the kit's first real use needed it.
+- **Rehearsal.** Full and validation runs of the empirical, analysis and build types rehearse
+  the evaluation on development data before the freeze (`burhan dry`). Light and pilot runs
+  may, and are not made to.

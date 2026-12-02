@@ -61,3 +61,18 @@ numbers did not fully hold.
 The kit turns the rules a machine can check into commands, hooks and checks, and adds:
 numbers enter a claim only through a ledger, and an assumptions log that caps a claim at
 conjecture while anything it rests on is unresolved.
+
+## Version 2.4: the first run made with this kit
+
+The kit was used to test two earlier claims in a physics engine their author did not write.
+The headline claim did not survive. The kit caught typed numbers in the claim twice.
+
+| Mistake | Rule |
+| --- | --- |
+| The evaluation script crashed on its first rehearsal, minutes before it would have been frozen | Rehearse the evaluation on development data before the freeze: `burhan dry` |
+| The first design assumed an instant event; one probe of the engine showed it lasts several steps | Probe the instrument before designing the method, and write what it showed on the card |
+| The work took three times the planned time and controls had to be cut | Time one unit of work before writing the budget; cut scope on the card before the freeze |
+| A gain measured only in a world the author built had been worded as a property of the method | A claim names the properties of the test setting its effect depends on; test in a setting you did not build before widening the wording |
+| The effect and its cost cancelled in the summary number | Keep both tests: the summary decides the claim, the test where the mechanism acts explains it |
+| The kit had no way to test an existing claim under new conditions | `--mode validation` |
+
