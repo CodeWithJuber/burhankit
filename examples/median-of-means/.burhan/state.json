@@ -1,0 +1,104 @@
+{
+ "assumptions": [
+  {
+   "evidence": "make_data.py draws every sample from one seeded generator with no reuse",
+   "id": "A1",
+   "resolved": "2026-12-02T11:13:09Z",
+   "status": "sourced",
+   "text": "Trials are independent draws from the stated distributions",
+   "time": "2026-12-02T11:13:09Z"
+  },
+  {
+   "id": "A2",
+   "status": "open",
+   "text": "The result carries over to tail indices other than 1.5 and sample sizes other than 50",
+   "time": "2026-12-02T11:13:09Z"
+  }
+ ],
+ "created": "2026-12-02T11:13:09Z",
+ "deviations": [],
+ "evals": [
+  {
+   "cmd": [
+    "python3",
+    "evaluate.py"
+   ],
+   "exit": 0,
+   "log": ".burhan/eval_1.log",
+   "n": 1,
+   "seconds": 0.0,
+   "time": "2026-12-02T11:13:10Z"
+  }
+ ],
+ "freeze": {
+  "files": {
+   "card.md": {
+    "sha": "46f775da6c7dd5b734e5ce2193aa7876495c6f235e4006cf621a78f3603d73ff",
+    "unlocked": false
+   },
+   "estimators.py": {
+    "sha": "651a8f363f09ec24aae04dfb45ce815a124f760508840bfb1aa4d71c9a1a5dee",
+    "unlocked": false
+   },
+   "evaluate.py": {
+    "sha": "917c81f4e99f29304452cb2e1d50f309bb8b7d4f331646ed313042b1e87fb137",
+    "unlocked": false
+   }
+  },
+  "tests": {
+   "K1": "we are wrong if median-of-means is not better than the mean on all 4 held-out folds of heavy-tailed trials.",
+   "M1": "on held-out Gaussian trials, median-of-means error is no more than 10% above the mean's.",
+   "P1": "the cost on Gaussian trials is between 10% and 25%.",
+   "S1": "on held-out heavy-tailed trials, median-of-means error is at least 50% below the mean's."
+  },
+  "time": "2026-12-02T11:13:10Z"
+ },
+ "gates": {},
+ "lens": "none",
+ "loops": 0,
+ "mode": "pilot",
+ "sealed": {
+  "data/heldout.json": "383c3ce12c41f4884c62c327d5f70efea0e7967c8d7f61d1f4e916c4b490b622"
+ },
+ "sources": [],
+ "type": "empirical",
+ "verdicts": {
+  "K1": {
+   "evidence": [
+    "E4"
+   ],
+   "manual": "",
+   "note": "did not fire: better on all 4 folds",
+   "result": "pass",
+   "time": "2026-12-02T11:13:32Z"
+  },
+  "M1": {
+   "evidence": [
+    "E7"
+   ],
+   "manual": "",
+   "note": "cost above the 10 limit",
+   "result": "fail",
+   "time": "2026-12-02T11:13:32Z"
+  },
+  "P1": {
+   "evidence": [
+    "E7"
+   ],
+   "manual": "",
+   "note": "",
+   "result": "pass",
+   "time": "2026-12-02T11:13:32Z"
+  },
+  "S1": {
+   "evidence": [
+    "E3"
+   ],
+   "manual": "",
+   "note": "threshold 50",
+   "result": "pass",
+   "time": "2026-12-02T11:13:32Z"
+  }
+ },
+ "version": "0.1.0"
+}

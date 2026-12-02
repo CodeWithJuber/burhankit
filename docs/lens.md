@@ -1,0 +1,79 @@
+# The lens
+
+A lens is an optional layer. At every state it asks one question that is about conduct, not
+technique: why this problem, who already knows, where is the proof, am I claiming more than I
+know. The questions stand on their own and are listed in [algorithm.md](algorithm.md). A lens
+ties each question to a text the researcher holds to, and keeps a one-line log of what the
+question changed.
+
+The gates and tests never depend on the lens. A run started with `--lens none` is checked
+exactly as strictly.
+
+## The Quranic lens
+
+The author of this kit works with the Quran as his lens. `burhan init --lens quranic` adds
+`lens.md` to the run. The name of the kit comes from it: burhan means proof. In
+[2:111](https://quran.com/2:111) the phrase is هَاتُوا۟ بُرْهَـٰنَكُمْ, which Abdel Haleem's
+translation renders "Produce your evidence, if you are telling the truth."
+
+### Rules for using it
+
+1. Text and commentary are fetched from a canonical source at the time of use, with the
+   translation and the tafsir named. Nothing is quoted from memory.
+2. Reflections are labelled as reflections. No rulings are given; those go to a scholar.
+3. The Quran is read on its own terms. It is not bent to fit a current scientific result,
+   because results change, and no "scientific miracle" is claimed. A scientific result is not
+   offered as proof of the text, and the text is not offered as proof of a result.
+4. The lens gives direction and conduct. The tests decide what is true of the experiment.
+5. An idea that came from reflection goes to S4 and is tested like any other.
+
+### The procedure
+
+```
+LENS(state, situation):
+  1. Write the situation in one plain sentence.
+  2. Search for that situation. Shortlist at most 5 passages.
+  3. Fetch the Arabic, one named translation and at least one named tafsir for each.
+  4. Direct pass: is there a command or prohibition that applies as it stands?
+  5. Indirect pass: is there a story with the same shape of situation?
+  6. Write ONE output in the lens log: a new framing, a missing check,
+     a decision with its reason, or patience with a named next action.
+  7. Label every reflection. Send any question of ruling to a scholar.
+```
+
+### The passages the author attaches to each state
+
+These are references only. Read each one at its link, with a tafsir, before using it. Linking
+a passage to a research step is the author's reflection, not a statement of what the passage
+means.
+
+| State | Question | Passage |
+| --- | --- | --- |
+| S0 Frame | Why this problem? | [96:1-5](https://quran.com/96:1-5), [3:191](https://quran.com/3:191) |
+| S1 Map | Who already knows? | [16:43](https://quran.com/16:43), [18:66](https://quran.com/18:66) |
+| G1 Novelty | Unknown, or only unknown to me? | [12:76](https://quran.com/12:76) |
+| G2 Worth | Am I following the best of what I heard? | [39:18](https://quran.com/39:18) |
+| S2 Critique | Is this held only because it was inherited? | [2:170](https://quran.com/2:170) |
+| S3 Split | Right material, right order? | [18:95-96](https://quran.com/18:95-96) |
+| S4 Diverge | Where in creation is this already solved? | [67:19](https://quran.com/67:19) |
+| S5 Ladder | Is every step written? | [96:4](https://quran.com/96:4) |
+| S6 Test | Have I looked again, and again? | [67:3-4](https://quran.com/67:3-4) |
+| D Diagnose | Am I following guesswork? | [17:36](https://quran.com/17:36), [53:28](https://quran.com/53:28) |
+| A Adjust | Am I striving properly? | [29:69](https://quran.com/29:69) |
+| Decide | Have I consulted? | [42:38](https://quran.com/42:38) |
+| S8 Verify | Did I check this report before believing it? | [49:6](https://quran.com/49:6) |
+| G3 Before the claim | Where is the proof? | [2:111](https://quran.com/2:111) |
+| S9 Claim | Am I claiming more than I know? | [17:85](https://quran.com/17:85) |
+| S10 Hand off | Have I returned the trust? | [4:58](https://quran.com/4:58) |
+
+*Note: this reflection incorporates reasoning beyond the fetched canonical text and does not
+constitute a scholarly ruling or opinion from quran.ai, quran.com, or quran.foundation.*
+
+*Grounded with quran.ai: fetch_quran(2:111, ar-uthmani-hafs), fetch_translation(2:111, en-abdel-haleem).*
+
+## Writing your own lens
+
+Add a file `src/burhan/templates/lens_<name>.md` with your rules and an empty log table, and a
+row per state in a table like the one above. Keep the three properties that make a lens safe:
+the text is fetched and quoted exactly, reflection is labelled, and the lens never decides a
+test.

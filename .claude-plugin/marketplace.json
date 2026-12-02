@@ -1,0 +1,11 @@
+{
+  "name": "burhankit",
+  "owner": { "name": "Juber Shaikh", "url": "https://github.com/CodeWithJuber" },
+  "plugins": [
+    {
+      "name": "burhan",
+      "source": "./",
+      "description": "Research discipline for AI agents: pre-registered tests, sealed data, evidence-traced numbers, failures first, independent verification."
+    }
+  ]
+}

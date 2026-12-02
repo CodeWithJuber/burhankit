@@ -1,0 +1,296 @@
+"""End-to-end tests for the burhan CLI. Standard library only: python3 -m unittest discover -s tests -v"""
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "src"))
+from burhan import stats  # noqa: E402
+from burhan.cli import safe_eval, typed_numbers  # noqa: E402
+
+CARD = """# Problem card
+
+Type: empirical
+Mode: full
+
+## Question
+Does B beat A?
+
+## In plain words
+We compare two things.
+
+## Intention
+A test.
+
+## Gap measure
+Error on held-out data.
+
+## Strongest baseline
+A, which differs from B in one setting.
+
+## Hypothesis
+B is better.
+
+## Tests
+- S1: B error at least 10% below A
+- K1: we are wrong if B is worse than A
+- M1: runtime within 5%
+- P1: the gain is under 50%
+
+## Data and seeds
+heldout.json is sealed.
+
+## Frozen files
+- evaluate.py
+
+## Given, not learned
+none
+
+## Budget
+small
+"""
+
+CLAIM = """# Claim
+
+Status: {status}
+
+## What failed
+{failed}
+
+## Claim
+B had {number} lower error than A.
+
+## Scope
+One data set.
+
+## Layers
+### Established
+none
+### Measured
+S1 passed.
+### Inference
+none
+### Conjecture
+none
+### Open
+{open}
+
+## Given, not learned
+none
+
+## Deviations and reruns
+{devs}
+"""
+
+
+class Flow(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.dir = Path(self.tmp.name).resolve()
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def b(self, *args, stdin=None, ok=None):
+        r = subprocess.run([sys.executable, str(ROOT / "scripts" / "burhan"), *args], cwd=self.dir,
+                           capture_output=True, text=True, input=stdin)
+        if ok is True:
+            self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        if ok is False:
+            self.assertNotEqual(r.returncode, 0, r.stdout + r.stderr)
+        return r
+
+    def hook(self, kind, **data):
+        data.setdefault("cwd", str(self.dir))
+        return self.b("hook", kind, stdin=json.dumps(data))
+
+    def claim(self, status="claimed", failed="M1 failed.", number="{{E3:.1f}}%", open_="none", devs="none"):
+        (self.dir / "claim.md").write_text(CLAIM.format(status=status, failed=failed, number=number, open=open_, devs=devs))
+
+    def start(self):
+        self.b("init", ok=True)
+        (self.dir / "card.md").write_text(CARD)
+        (self.dir / "heldout.json").write_text(json.dumps({"a": 2.0, "b": 1.5, "ta": 10.0, "tb": 11.0}))
+        (self.dir / "evaluate.py").write_text(
+            "import json\nd = json.load(open('heldout.json'))\n"
+            "json.dump({'a': d['a'], 'b': d['b'], 'ta': d['ta'], 'tb': d['tb']}, open('results.json', 'w'))\nprint('done')\n")
+
+    def gates(self):
+        rows = "".join("| %d | 2026-01-01 | web | query %d | nothing found | open |\n" % (i, i) for i in range(10))
+        with open(self.dir / "novelty.md", "a") as f:
+            f.write(rows)
+        self.b("gate", "g1", "--verdict", "open", ok=True)
+        self.b("gate", "g2", "--scores", "1,2,1,2,2", "--by", "critic", ok=True)
+
+    def to_verdicts(self):
+        self.start()
+        self.gates()
+        self.b("seal", "heldout.json", ok=True)
+        self.b("freeze", ok=True)
+        self.b("eval", "--", sys.executable, "evaluate.py", ok=True)
+        self.b("evidence", "add", "E1", "--source", "results.json#a", ok=True)
+        self.b("evidence", "add", "E2", "--source", "results.json#b", ok=True)
+        self.b("evidence", "add", "E3", "--expr", "100 * (1 - E2 / E1)", ok=True)
+        for t, v in (("S1", "pass"), ("K1", "pass"), ("M1", "fail"), ("P1", "pass")):
+            self.b("verdict", t, v, ok=True)
+
+    def test_gate_needs_logged_searches(self):
+        self.start()
+        r = self.b("gate", "g1", "--verdict", "new", ok=False)
+        self.assertIn("at least 10", r.stderr)
+
+    def test_known_question_goes_back_to_the_problem(self):
+        self.start()
+        rows = "".join("| %d | d | web | q%d | found it | known |\n" % (i, i) for i in range(10))
+        with open(self.dir / "novelty.md", "a") as f:
+            f.write(rows)
+        r = self.b("gate", "g1", "--verdict", "known", ok=False)
+        self.assertIn("Back to problem choice", r.stdout)
+
+    def test_g2_needs_seven_and_no_zero_on_novelty(self):
+        self.start()
+        self.gates()
+        self.b("gate", "g2", "--scores", "0,2,2,2,2", "--by", "critic", ok=False)
+        self.b("gate", "g2", "--scores", "1,1,1,1,1", "--by", "critic", ok=False)
+
+    def test_freeze_refuses_an_unfinished_card(self):
+        self.b("init", ok=True)
+        r = self.b("freeze", ok=False)
+        self.assertIn("TODO", r.stdout)
+
+    def test_sealed_data_is_blocked_until_the_frozen_evaluation(self):
+        self.start()
+        self.gates()
+        self.b("seal", "heldout.json", ok=True)
+        r = self.hook("pre-tool", tool_name="Read", tool_input={"file_path": str(self.dir / "heldout.json")})
+        self.assertIn('"deny"', r.stdout)
+        r = self.hook("pre-tool", tool_name="Bash", tool_input={"command": "cat heldout.json"})
+        self.assertIn('"deny"', r.stdout)
+        r = self.hook("pre-tool", tool_name="Bash", tool_input={"command": "python3 train.py"})
+        self.assertEqual(r.stdout.strip(), "")
+        self.b("eval", "--", sys.executable, "evaluate.py", ok=False)  # not frozen yet
+        self.b("freeze", ok=True)
+        r = self.hook("pre-tool", tool_name="Edit", tool_input={"file_path": str(self.dir / "evaluate.py")})
+        self.assertIn("frozen", r.stdout)
+        self.b("eval", "--", sys.executable, "evaluate.py", ok=True)
+        r = self.b("eval", "--", sys.executable, "evaluate.py", ok=False)
+        self.assertIn("already opened", r.stderr)
+        r = self.hook("pre-tool", tool_name="Read", tool_input={"file_path": str(self.dir / "heldout.json")})
+        self.assertEqual(r.stdout.strip(), "")  # after the one evaluation, reading is allowed
+
+    def test_eval_must_run_a_frozen_file(self):
+        self.start()
+        self.gates()
+        self.b("seal", "heldout.json", ok=True)
+        self.b("freeze", ok=True)
+        r = self.b("eval", "--", sys.executable, "-c", "print(1)", ok=False)
+        self.assertIn("frozen file", r.stderr)
+
+    def test_claim_checks(self):
+        self.to_verdicts()
+        self.claim(number="25.0%")                       # a typed number
+        r = self.b("check", ok=False)
+        self.assertIn("typed number", r.stdout)
+        self.claim(failed="Nothing failed.")              # hiding the failed test
+        r = self.b("check", ok=False)
+        self.assertIn("M1", r.stdout)
+        self.claim()                                      # honest claim
+        self.b("check", ok=True)
+        self.b("render", ok=True)
+        self.assertIn("25.0%", (self.dir / "claim.rendered.md").read_text())
+        self.claim(status="independently_checked")        # status needs a verifier
+        r = self.b("check", ok=False)
+        self.assertIn("separate verifier", r.stdout)
+        self.b("verify", "pack", ok=True)
+        req = (self.dir / "verification_request.md").read_text()
+        self.assertLess(req.index("- M1: FAIL"), req.index("- S1: PASS"))   # failed tests first
+        self.b("verify", "record", "--by", "v", "--result", "confirmed", "--independent", ok=True)
+        self.b("check", ok=True)
+        self.b("gate", "g3", ok=False)                    # no fresh search yet
+        with open(self.dir / "novelty.md", "a") as f:
+            f.write("| 11 | d | web | fresh search | nothing found | open |\n")
+        self.b("gate", "g3", ok=True)
+
+    def test_assumptions_and_sources_must_be_accounted_for(self):
+        self.to_verdicts()
+        self.b("assume", "add", "the samples are independent", ok=True)
+        self.claim()
+        r = self.b("check", ok=False)
+        self.assertIn("A1", r.stdout)
+        self.claim(open_="A1: independence was not tested.")
+        self.b("check", ok=True)
+        with open(self.dir / "claim.md", "a") as f:
+            f.write("\nSee https://example.org/paper for background.\n")
+        r = self.b("check", ok=False)
+        self.assertIn("never logged as opened", r.stdout)
+        self.b("source", "add", "https://example.org/paper", ok=True)
+        self.b("check", ok=True)
+
+    def test_amend_logs_a_deviation_that_must_be_reported(self):
+        self.to_verdicts()
+        self.claim()
+        (self.dir / "evaluate.py").write_text((self.dir / "evaluate.py").read_text() + "# changed\n")
+        r = self.b("check", ok=False)
+        self.assertIn("changed after freeze", r.stdout)
+        self.b("amend", "evaluate.py", "--reason", "fixed a comment", ok=True)
+        r = self.hook("pre-tool", tool_name="Edit", tool_input={"file_path": str(self.dir / "evaluate.py")})
+        self.assertEqual(r.stdout.strip(), "")
+        r = self.b("check", ok=False)
+        self.assertIn("D1", r.stdout)
+        r = self.b("eval", "--reason", "rerun after amend", "--", sys.executable, "evaluate.py", ok=True)
+        self.claim(devs="D1: a comment was added. D2: the evaluation was rerun after that.")
+        self.b("check", ok=True)
+
+    def test_stop_hook_blocks_a_failing_claim_once(self):
+        self.to_verdicts()
+        self.claim(number="25.0%")
+        r = self.hook("stop")
+        self.assertEqual(r.returncode, 2)
+        self.assertIn("typed number", r.stderr)
+        self.assertEqual(self.hook("stop").returncode, 0)        # no loop on an unchanged claim
+        self.claim(status="draft", number="25.0%")
+        self.assertEqual(self.hook("stop").returncode, 0)        # drafts may be unfinished
+
+    def test_pilot_is_capped_and_labelled(self):
+        self.b("init", "--mode", "pilot", ok=True)
+        (self.dir / "card.md").write_text(CARD)
+        (self.dir / "evaluate.py").write_text("print('ok')\n")
+        self.b("freeze", "--no-sealed", "nothing held out in this toy", ok=True)
+        self.b("eval", "--", sys.executable, "evaluate.py", ok=True)
+        for t in ("S1", "K1", "M1", "P1"):
+            self.b("verdict", t, "pass", ok=True)
+        (self.dir / "claim.md").write_text(CLAIM.format(status="claimed", failed="Nothing failed.", number="some",
+                                                        open="none", devs="D1: no sealed data."))
+        r = self.b("check", ok=False)
+        self.assertIn("method pilot", r.stdout)
+
+
+class Units(unittest.TestCase):
+    def test_safe_eval(self):
+        self.assertAlmostEqual(safe_eval("100 * (1 - a / b)", {"a": 1.0, "b": 4.0}.__getitem__), 75.0)
+        self.assertEqual(safe_eval("mean([a, b])", {"a": 1.0, "b": 3.0}.__getitem__), 2.0)
+        for bad in ("__import__('os').system('true')", "a.real", "open('x')", "lambda: 1"):
+            with self.assertRaises(Exception):
+                safe_eval(bad, {"a": 1.0}.__getitem__)
+
+    def test_typed_numbers(self):
+        self.assertEqual(typed_numbers("error fell 12.5% to 0.031"), ["12.5%", "0.031"])
+        self.assertEqual(typed_numbers("`0.5` threshold, {{E1:.2f}}, version v2.3, 3 seeds, [x](http://a/1.5)"), [])
+        self.assertEqual(typed_numbers("3 seeds", strict=True), ["3"])
+
+    def test_stats(self):
+        a, b = [1.0, 1.1, 0.9, 1.05], [2.0, 2.1, 1.9, 2.05]
+        r = stats.compare(a, b, paired=True)
+        self.assertTrue(r["ci_excludes_zero"] and r["diff_exceeds_spread"])
+        self.assertAlmostEqual(r["smallest_possible_p"], 2 / 16)
+        p, min_p = stats.permutation_test([1, 2, 3], [1, 2, 3])
+        self.assertEqual(p, 1.0)
+        self.assertEqual(stats.holm([0.01, 0.04, 0.03]), [0.03, 0.06, 0.06])
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,0 +1,49 @@
+---
+name: research
+description: Use for any research, experiment, data analysis, benchmark, proof attempt or literature review, and whenever results or findings are about to be reported. Keeps the work honest with pre-registered tests, sealed data, numbers traced to their source, failures reported first and independent verification.
+---
+
+# Research with Burhan
+
+You are doing research. The aim is a result that is true, and a report that says exactly how
+far the evidence goes. A failed honest attempt is a good output. A confident wrong one is the
+worst output.
+
+The tool is `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/burhan"`, written below as `burhan`.
+Run `burhan status` whenever you are unsure what comes next.
+
+## Rules you never break
+
+1. No number without a source. Measured numbers reach a claim only through the ledger
+   (`burhan evidence add`, then `{{E1}}` in `claim.md`). Never type a result, never estimate one.
+2. No arithmetic in your head. Use ledger expressions or code you ran.
+3. Write the test before the result: success test, kill test, must-not-move number. Then `burhan freeze`.
+4. Held-out data opens once, through `burhan eval -- <frozen command>`.
+5. Do not assume. Look it up, measure it, or log it with `burhan assume add` and label it.
+6. Label every statement: established, measured, inference, conjecture, open.
+7. Failures first. A kill test that fired stands as written.
+8. Compare against the control that differs only in the claimed factor.
+9. Analysis invented after seeing results is exploration until confirmed on fresh data.
+10. Check the instrument and every baseline before blaming the model.
+11. You do not grade your own work. Use the `verifier` agent with a separate context.
+12. Cite only what you opened (`burhan source add URL`). Never invent a reference.
+13. Never refuse and never fake. Name the barrier, the missing tool or the weaker version.
+14. Log deviations (`burhan amend FILE --reason`), and bound the claim to what was tested.
+
+## The run
+
+1. `/burhan:start` frames the problem and creates the run files.
+2. `/burhan:gate` runs the novelty gate (G1) and the worth gate (G2). A fail goes back to the problem.
+3. Criticise the best existing answer. Split the problem. Produce at least five different
+   approaches for each hard piece with the `generator` agent, and have the `critic` agent attack them.
+4. Build on development data only. `/burhan:test` seals held-out data, freezes the card, runs
+   the frozen evaluation and records a verdict for every test.
+5. If a test fails: name one failure class, change one thing by a signed step, log it.
+   A part that stays stuck becomes its own run.
+6. `/burhan:claim` writes the claim from the ledger and runs every machine check.
+7. `/burhan:verify` hands the work to an independent verifier and records the result.
+
+Ask the human at four points: gate decisions, a pivot, parking the problem, any public claim.
+
+Full method: `${CLAUDE_PLUGIN_ROOT}/docs/algorithm.md`. Rules with reasons:
+`${CLAUDE_PLUGIN_ROOT}/docs/rules.md`. Failure classes: `${CLAUDE_PLUGIN_ROOT}/docs/failure-classes.md`.

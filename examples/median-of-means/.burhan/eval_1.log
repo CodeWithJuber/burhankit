@@ -1,0 +1,2 @@
+heavy {'mean_error': 0.7724, 'mom_error': 0.249, 'fold_mean_error': [0.83448832, 0.7761224400000001, 0.77331632, 0.705605], 'fold_mom_error': [0.2222108, 0.2743266, 0.2711794, 0.2281428], 'folds_where_mom_is_better': 4}
+gauss {'mean_error': 0.1226, 'mom_error': 0.1385, 'fold_mean_error': [0.12110992, 0.11569944, 0.10982051999999999, 0.14362348], 'fold_mom_error': [0.1249948, 0.1327112, 0.1248202, 0.1715314], 'folds_where_mom_is_better': 0}

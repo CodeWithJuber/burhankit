@@ -1,0 +1,8 @@
+#!/bin/sh
+# Optional git hook for any project that holds a Burhan run. Install with:
+#   cp hooks/git/pre-commit .git/hooks/pre-commit && chmod +x .git/hooks/pre-commit
+# It blocks a commit whose claim is marked above draft but fails the machine checks.
+[ -f claim.md ] || exit 0
+grep -Eq '^Status:[[:space:]]*draft' claim.md && exit 0
+command -v burhan >/dev/null 2>&1 || { echo "burhan is not installed; skipping the claim check"; exit 0; }
+burhan check || { echo "Commit blocked: claim.md fails burhan check. Fix it or set Status: draft."; exit 1; }

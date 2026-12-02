@@ -1,0 +1,11 @@
+{
+  "name": "burhan",
+  "displayName": "Burhan research kit",
+  "version": "0.1.0",
+  "description": "Research discipline for AI agents: pre-registered tests, sealed data, evidence-traced numbers, failures first, independent verification.",
+  "author": { "name": "Juber Shaikh", "url": "https://github.com/CodeWithJuber" },
+  "homepage": "https://github.com/CodeWithJuber/burhankit",
+  "repository": "https://github.com/CodeWithJuber/burhankit",
+  "license": "MIT",
+  "keywords": ["research", "science", "reproducibility", "pre-registration", "verification", "agents"]
+}

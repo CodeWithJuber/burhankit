@@ -1,0 +1,56 @@
+# Command reference
+
+`burhan status` always prints the next step. Every action is appended to `.burhan/log.jsonl`.
+
+| Command | What it does |
+| --- | --- |
+| `burhan init [DIR] --type T --mode M --lens L` | Start a run: `card.md`, `novelty.md`, `claim.md`, `evidence.json`, `AGENTS.md` |
+| `burhan status` | Gates, freeze, verdicts, open assumptions, deviations, verification, next step |
+| `burhan gate g1 --verdict new\|open\|variant\|known [--provisional]` | Novelty gate. Needs 10 logged searches (3 in light mode) |
+| `burhan gate g2 --scores N,S,G,M,F --by NAME [--standard "..."]` | Worth gate. Pass at 7 or more, no zero on novelty or significance |
+| `burhan gate g3` | Before the claim: all checks, verification, a fresh search |
+| `burhan assume add "..."` / `resolve ID --how measured\|sourced\|dropped --evidence "..."` / `list` | The assumptions log |
+| `burhan source add URL` | Log a source you opened |
+| `burhan seal FILE...` | Seal held-out data until the frozen evaluation |
+| `burhan freeze [--no-sealed REASON]` | Lock the card and the files it lists under "Frozen files" |
+| `burhan eval [--reason "..."] -- COMMAND` | Run the frozen evaluation. A second run needs a reason and becomes a deviation |
+| `burhan amend FILE --reason "..."` | Unlock a frozen file and log deviation `D1`, `D2` ... |
+| `burhan verdict ID pass\|fail [--evidence E1,E2]` | Record the outcome of a test on the card |
+| `burhan evidence add ID --source file.json#key.path` | A number read from a JSON results file |
+| `burhan evidence add ID --expr "100 * (1 - E1 / E2)"` | A number computed from other ledger entries |
+| `burhan evidence add ID --const 3` | A design constant |
+| `burhan evidence show` | Every ledger entry with its current value |
+| `burhan render` | Write `claim.rendered.md` with numbers filled in and a provenance table |
+| `burhan check [--strict-numbers]` | Run every machine check. Exit code 1 on any failure |
+| `burhan verify pack` | Write `verification_request.md`, failed tests first |
+| `burhan verify record --by NAME --result confirmed\|partly\|refuted [--independent]` | Record the verifier's outcome |
+| `burhan stats compare --a 1,2,3 --b 2,3,4 [--paired] [--out FILE]` | Mean difference, bootstrap interval, permutation p, spread |
+| `burhan stats holm --p 0.01,0.04` | Holm-adjusted p-values |
+
+## The ledger
+
+`evidence.json` maps an id to one of three things:
+
+```json
+{
+  "E1": {"source": "results.json#model.error", "note": "held-out error"},
+  "E2": {"source": "results.json#seeds.2"},
+  "E3": {"expr": "100 * (1 - E1 / mean([E2, E1]))"},
+  "C1": {"const": 3, "note": "number of seeds"}
+}
+```
+
+Sources are JSON files; the path after `#` uses dots, with numbers for list positions.
+Expressions allow `+ - * / **`, brackets, lists, and `min max abs round sum len mean median
+stdev sqrt`. Nothing else is evaluated.
+
+In `claim.md`, write `{{E1}}` or give a Python format: `{{E1:.2f}}`, `{{E3:.1f}}`.
+
+## What `burhan check` checks
+
+Gates passed (unless a pilot). Card frozen. Frozen files unchanged, or amended with a logged
+deviation. Sealed files unchanged. A verdict for every test. Claim has a status line and
+every required section. Every failed test reported under "What failed". No typed decimals or
+percentages. Every placeholder resolves. Open assumptions listed under Conjecture or Open.
+Every deviation id reported. Every cited link logged as opened. Status no higher than the
+verification allows.

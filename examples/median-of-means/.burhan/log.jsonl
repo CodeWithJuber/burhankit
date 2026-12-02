@@ -1,0 +1,19 @@
+{"time": "2026-12-02T11:13:09Z", "event": "init", "type": "empirical", "mode": "pilot", "lens": "none"}
+{"time": "2026-12-02T11:13:09Z", "event": "assume", "id": "A1", "text": "Trials are independent draws from the stated distributions", "status": "open"}
+{"time": "2026-12-02T11:13:09Z", "event": "assume_resolved", "id": "A1", "status": "sourced", "text": "Trials are independent draws from the stated distributions", "evidence": "make_data.py draws every sample from one seeded generator with no reuse", "resolved": "2026-12-02T11:13:09Z"}
+{"time": "2026-12-02T11:13:09Z", "event": "assume", "id": "A2", "text": "The result carries over to tail indices other than 1.5 and sample sizes other than 50", "status": "open"}
+{"time": "2026-12-02T11:13:09Z", "event": "seal", "files": ["data/heldout.json"]}
+{"time": "2026-12-02T11:13:10Z", "event": "freeze", "tests": ["S1", "K1", "M1", "P1"], "files": ["card.md", "evaluate.py", "estimators.py"]}
+{"time": "2026-12-02T11:13:10Z", "event": "eval", "n": 1, "cmd": ["python3", "evaluate.py"], "exit": 0, "seconds": 0.0, "log": ".burhan/eval_1.log"}
+{"time": "2026-12-02T11:13:31Z", "event": "evidence", "id": "E1", "note": "plain mean, heavy-tailed, held-out", "source": "results.json#heavy.mean_error"}
+{"time": "2026-12-02T11:13:31Z", "event": "evidence", "id": "E2", "note": "median-of-means, heavy-tailed, held-out", "source": "results.json#heavy.mom_error"}
+{"time": "2026-12-02T11:13:31Z", "event": "evidence", "id": "E3", "note": "percent reduction on heavy-tailed trials", "expr": "100 * (1 - E2 / E1)"}
+{"time": "2026-12-02T11:13:31Z", "event": "evidence", "id": "E4", "note": "", "source": "results.json#heavy.folds_where_mom_is_better"}
+{"time": "2026-12-02T11:13:31Z", "event": "evidence", "id": "E5", "note": "", "source": "results.json#gauss.mean_error"}
+{"time": "2026-12-02T11:13:31Z", "event": "evidence", "id": "E6", "note": "", "source": "results.json#gauss.mom_error"}
+{"time": "2026-12-02T11:13:32Z", "event": "evidence", "id": "E7", "note": "percent cost on Gaussian trials", "expr": "100 * (E6 / E5 - 1)"}
+{"time": "2026-12-02T11:13:32Z", "event": "evidence", "id": "E8", "note": "", "source": "results.json#gauss.folds_where_mom_is_better"}
+{"time": "2026-12-02T11:13:32Z", "event": "verdict", "test": "S1", "result": "pass", "note": "threshold 50", "evidence": ["E3"], "manual": ""}
+{"time": "2026-12-02T11:13:32Z", "event": "verdict", "test": "K1", "result": "pass", "note": "did not fire: better on all 4 folds", "evidence": ["E4"], "manual": ""}
+{"time": "2026-12-02T11:13:32Z", "event": "verdict", "test": "M1", "result": "fail", "note": "cost above the 10 limit", "evidence": ["E7"], "manual": ""}
+{"time": "2026-12-02T11:13:32Z", "event": "verdict", "test": "P1", "result": "pass", "note": "", "evidence": ["E7"], "manual": ""}

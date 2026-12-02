@@ -1,0 +1,25 @@
+---
+name: claim
+description: Write the Burhan claim from the evidence ledger, with failures first and every statement labelled, then run the machine checks.
+---
+
+# Claim
+
+The tool is `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/burhan"`, written below as `burhan`.
+
+1. `burhan evidence show` and confirm every number you want to state is in the ledger.
+2. Write `claim.md`:
+   - **What failed** comes first: every failed test and fired kill test by id.
+   - **Claim**: one bounded statement. Numbers are `{{E1}}` or `{{E1:.1f}}`, never typed digits.
+     Design constants such as thresholds go in backticks.
+   - **Scope**: the conditions tested.
+   - **Layers**: Established (with sources you opened), Measured, Inference, Conjecture, Open.
+     Unresolved assumptions appear by id under Conjecture or Open.
+   - **Given, not learned**, **Deviations and reruns** (every `D` id), and what a stronger
+     claim would need.
+3. Compare the claim with the problem card word by word. If it answers a weaker question than
+   the card asked, say so.
+4. Set `Status: claimed`, run `burhan check`, and fix what it reports. Do not weaken a check to
+   make it pass; change the claim.
+5. `burhan render` writes `claim.rendered.md` with the numbers filled in and their provenance.
+6. The status rises above `claimed` only after `/burhan:verify`.

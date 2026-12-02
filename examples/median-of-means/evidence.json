@@ -1,0 +1,34 @@
+{
+ "E1": {
+  "note": "plain mean, heavy-tailed, held-out",
+  "source": "results.json#heavy.mean_error"
+ },
+ "E2": {
+  "note": "median-of-means, heavy-tailed, held-out",
+  "source": "results.json#heavy.mom_error"
+ },
+ "E3": {
+  "note": "percent reduction on heavy-tailed trials",
+  "expr": "100 * (1 - E2 / E1)"
+ },
+ "E4": {
+  "note": "",
+  "source": "results.json#heavy.folds_where_mom_is_better"
+ },
+ "E5": {
+  "note": "",
+  "source": "results.json#gauss.mean_error"
+ },
+ "E6": {
+  "note": "",
+  "source": "results.json#gauss.mom_error"
+ },
+ "E7": {
+  "note": "percent cost on Gaussian trials",
+  "expr": "100 * (E6 / E5 - 1)"
+ },
+ "E8": {
+  "note": "",
+  "source": "results.json#gauss.folds_where_mom_is_better"
+ }
+}
