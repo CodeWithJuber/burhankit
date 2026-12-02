@@ -16,10 +16,19 @@ measured, turn assumptions into facts, grade their own work and call it verified
 method plus the tooling that enforces it, for any kind of research: experiments, data
 analysis, engineering benchmarks, mathematics, literature reviews.
 
+![Burhan. Evidence before claims. A research kit for AI agents.](assets/social-preview.png)
+
+[Browse all diagrams and social cards](assets/README.md).
+
 ## Architecture
 
 One method, three layers. The method is the same everywhere; only the enforcement changes
 with the host.
+
+![The research rules guide the agent, the CLI and Claude Code plugin update the run folder, and CI and an independent verifier use its records.](assets/diagrams/01-architecture.webp)
+
+<details>
+<summary>Mermaid source</summary>
 
 ```mermaid
 flowchart TB
@@ -43,6 +52,8 @@ flowchart TB
     Verifier --> Run
 ```
 
+</details>
+
 | Layer | What it is | Where it lives |
 | --- | --- | --- |
 | Method | The Universal Research Algorithm v2.3: 11 states, 3 gates, 16 rules | [docs/algorithm.md](docs/algorithm.md), [docs/rules.md](docs/rules.md) |
@@ -53,6 +64,11 @@ flowchart TB
 | Enforcement | Hooks block accidents in Claude Code; `burhan check` catches them everywhere else; the independent verifier is the real defence | `hooks/hooks.json`, `hooks/git/pre-commit` |
 
 ## The research flow — URA v2.3
+
+![Full-mode flow from framing and mapping to novelty and worth gates, testing, verification, the final gate, the claim, and handoff.](assets/diagrams/02-research-flow.webp)
+
+<details>
+<summary>Mermaid source</summary>
 
 ```mermaid
 flowchart LR
@@ -71,6 +87,8 @@ flowchart LR
     G3 --> S9["S9 Claim<br/>failures first"]
     S9 --> S10["S10 Hand off<br/>SOLVED / BLOCKED<br/>PARKED / REFRAMED"]
 ```
+
+</details>
 
 Two loops matter. The outer loop is the problem-choice loop: S0, S1, G1, G2 repeat
 until both gates pass, or after 5 returns the run reports the best candidates and stops.

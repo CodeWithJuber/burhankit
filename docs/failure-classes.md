@@ -1,5 +1,7 @@
 # Failure classes
 
+![Nineteen failure classes and the first diagnostic check for each.](../assets/diagrams/17-failure-classes.webp)
+
 When a test fails, name exactly one class before changing anything. Each class has a first
 check and a matching fix. If the same class comes up twice, stop adjusting and recurse on the
 stuck part.

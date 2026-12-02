@@ -1,5 +1,7 @@
 # Command reference
 
+![Commands for planning, confirming, reporting, and verifying a full empirical research run.](../assets/diagrams/12-cli-command-lifecycle.webp)
+
 `burhan status` always prints the next step. Every action is appended to `.burhan/log.jsonl`.
 
 | Command | What it does |
@@ -29,6 +31,8 @@
 
 ## The ledger
 
+![Evaluation results feed ledger entries, which populate claim placeholders and yield a report with numerical provenance.](../assets/diagrams/05-evidence-ledger.webp)
+
 `evidence.json` maps an id to one of three things:
 
 ```json
@@ -54,3 +58,7 @@ every required section. Every failed test reported under "What failed". No typed
 percentages. Every placeholder resolves. Open assumptions listed under Conjecture or Open.
 Every deviation id reported. Every cited link logged as opened. Status no higher than the
 verification allows.
+
+## Run folder
+
+![Run files grouped into the plan and rules, evidence and claim, and CLI state and audit records.](../assets/diagrams/11-run-folder-architecture.webp)

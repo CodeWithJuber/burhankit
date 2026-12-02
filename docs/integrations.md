@@ -1,6 +1,10 @@
 # Integrations
 
+![Ways to use Burhan through chat instructions, the local CLI, the Claude Code plugin, and Git or CI checks.](../assets/diagrams/07-host-integrations.webp)
+
 ## Claude Code
+
+![The Claude Code plugin has seven skills, five agent roles, and three lifecycle hooks that invoke the local CLI.](../assets/diagrams/14-claude-code-plugin-architecture.webp)
 
 ```
 /plugin marketplace add CodeWithJuber/burhankit
