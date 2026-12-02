@@ -334,6 +334,29 @@ class Flow(unittest.TestCase):
         self.assertTrue((self.dir / "heldout.json").is_file())
         self.assertFalse(held.exists())
 
+    def test_a_measurement_must_say_what_it_covered(self):
+        self.start()
+        self.b("assume", "add", "the contact law has no scale of its own", ok=True)
+        r = self.b("assume", "resolve", "A1", "--how", "measured", "--evidence", "probe.json", ok=False)
+        self.assertIn("covered", r.stderr)
+        self.b("assume", "resolve", "A1", "--how", "measured", "--evidence", "probe.json",
+               "--covers", "head-on impacts only", ok=True)
+        self.assertIn("head-on impacts only", self.b("assume", "list", ok=True).stdout)
+        self.b("assume", "add", "a second one", ok=True)
+        self.b("assume", "resolve", "A2", "--how", "dropped", "--evidence", "no longer relied on", ok=True)
+
+    def test_the_timeline_goes_to_the_verifier(self):
+        self.to_verdicts()
+        self.b("assume", "add", "x", ok=True)
+        self.b("assume", "resolve", "A1", "--how", "measured", "--evidence", "e", "--covers", "small cases", ok=True)
+        manifest = json.loads((self.dir / ".burhan" / "manifest_freeze.json").read_text())
+        self.assertIn("evaluate.py", [m["file"] for m in manifest])
+        self.b("verify", "pack", ok=True)
+        req = (self.dir / "verification_request.md").read_text()
+        self.assertIn("heldout.json existed for", req)
+        self.assertIn("files existed at the freeze", req)
+        self.assertIn("Covered: small cases", req)
+
     def test_an_expression_may_start_with_a_minus_sign(self):
         self.to_verdicts()
         self.b("evidence", "add", "E4", "--expr", "-E3", ok=True)

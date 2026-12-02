@@ -182,6 +182,18 @@ def _release_sealed(run, only_if_stale=False):
     shutil.rmtree(held, ignore_errors=True)
 
 
+def _manifest(run):
+    """Every file in the run folder with its size and time, so a verifier can check what existed when."""
+    out = []
+    for path in sorted(run.root.rglob("*")):
+        rel = path.relative_to(run.root).as_posix()
+        if path.is_file() and not rel.startswith((STATE_DIR + "/", ".git/")) and "__pycache__" not in rel:
+            stt = path.stat()
+            out.append({"file": rel, "bytes": stt.st_size,
+                        "modified": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(stt.st_mtime))})
+    return out
+
+
 def _frozen_shas(run, files):
     return {f: sha256(run.root / f) for f in files if (run.root / f).is_file()}
 
@@ -596,7 +608,13 @@ def cmd_assume(args):
             if a["id"] == args.text:
                 if not args.how or not args.evidence:
                     die("resolve needs --how measured|sourced|dropped and --evidence '...'")
+                if args.how == "measured" and not args.covers:
+                    die("a measurement resolves an assumption only for the cases it covered. Say which: "
+                        "--covers 'the cases, range or conditions that were measured'. If the method will "
+                        "meet cases outside that, log them as a separate assumption.")
                 a.update(status=args.how, evidence=args.evidence, resolved=now())
+                if args.covers:
+                    a["covers"] = args.covers
                 run.save()
                 run.log("assume_resolved", **a)
                 print("%s resolved: %s" % (a["id"], args.how))
@@ -604,7 +622,8 @@ def cmd_assume(args):
         die("no assumption with id %s" % args.text)
     else:
         for a in items:
-            print("%s [%s] %s" % (a["id"], a["status"], a["text"]))
+            print("%s [%s] %s%s" % (a["id"], a["status"], a["text"],
+                                    ("  (covers: %s)" % a["covers"]) if a.get("covers") else ""))
         if not items:
             print("no assumptions logged")
 
@@ -628,7 +647,10 @@ def cmd_seal(args):
         if rel is None or not (run.root / rel).is_file():
             die("not a file inside the run folder: %s" % f)
         run.state["sealed"][rel] = sha256(run.root / rel)
-        print("sealed %s  sha256 %s" % (rel, run.state["sealed"][rel][:12]))
+        age = max(0, int(time.time() - (run.root / rel).stat().st_mtime))
+        run.state.setdefault("seal_times", {})[rel] = {"sealed": now(), "seconds_unsealed": age}
+        print("sealed %s  sha256 %s  (it existed for %d s before sealing; that is on record)"
+              % (rel, run.state["sealed"][rel][:12], age))
     run.save()
     run.log("seal", files=args.files)
     print("Sealed data stays closed until `burhan freeze`, and is then opened only by `burhan eval`.")
@@ -681,6 +703,9 @@ def cmd_freeze(args):
         run.deviation("no sealed held-out data: %s" % args.no_sealed, posthoc=False)
     if args.no_dry and _needs_rehearsal(run):
         run.deviation("evaluation frozen without a rehearsal: %s" % args.no_dry, posthoc=False)
+    present = _manifest(run)
+    (run.root / STATE_DIR / "manifest_freeze.json").write_text(json.dumps(present, indent=1) + "\n")
+    st["freeze"]["files_present"] = len(present)
     run.save()
     run.log("freeze", tests=list(tests), files=["card.md"] + files)
     print("Frozen: card.md and %s" % ", ".join(files))
@@ -941,6 +966,15 @@ def cmd_verify(args):
         L += ["- %s: %s" % (d["id"], d["text"]) for d in st.get("deviations", [])] or ["- none"]
         L += ["", "## Open assumptions", ""]
         L += ["- %s: %s" % (a["id"], a["text"]) for a in st.get("assumptions", []) if a["status"] == "open"] or ["- none"]
+        L += ["", "## Assumptions marked as measured, and what the measurement covered", ""]
+        L += ["- %s: %s Covered: %s. Evidence: %s" % (a["id"], a["text"], a.get("covers", "NOT STATED"), a.get("evidence", ""))
+              for a in st.get("assumptions", []) if a["status"] == "measured"] or ["- none"]
+        L += ["", "## Timeline", "", "- card frozen: %s" % fz["time"]]
+        L += ["- %s existed for %d s before it was sealed" % (f, t["seconds_unsealed"])
+              for f, t in st.get("seal_times", {}).items()]
+        if fz.get("files_present") is not None:
+            L.append("- %d files existed at the freeze; they are listed with their times in %s/manifest_freeze.json. "
+                     "Check which models and results were made before the tests were fixed." % (fz["files_present"], STATE_DIR))
         L += ["", "## Claimed numbers", "", "| Id | Value | Source |", "| --- | --- | --- |"]
         ledger = load_ledger(run)
         for key in ledger:
@@ -1104,6 +1138,7 @@ def main(argv=None):
     p.add_argument("text", nargs="?", help="the assumption (add) or its id (resolve)")
     p.add_argument("--how", choices=["measured", "sourced", "dropped"])
     p.add_argument("--evidence")
+    p.add_argument("--covers", help="for --how measured: the cases, range or conditions the measurement covered")
     p.set_defaults(fn=cmd_assume)
 
     p = sub.add_parser("source", help="log a source you actually opened")

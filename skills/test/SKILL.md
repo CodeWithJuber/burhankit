@@ -21,7 +21,10 @@ The tool is `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/burhan"`, written below as `
    scoring what it should.
 4. `burhan seal <held-out files>`. Then rehearse: `burhan dry -- <the evaluation command,
    pointed at development data>`. Sealed files are out of reach while it runs. Fix what breaks
-   and rehearse again. Time one unit of the real work and write the budget from that. Cut
+   and rehearse again. On the rehearsal output, check that every test can fail: look at its
+   number for the control alone, and ask what value would make it pass or fail. If the test
+   set mixes kinds of event, write a test for each kind. Find out which part of the model
+   carries the error. Time one unit of the real work and write the budget from that. Cut
    scope now if you must, on the card, before the freeze.
 5. `burhan freeze`. It needs a clean rehearsal of the script as it now stands.
 6. `burhan eval -- <command that runs the frozen script>`. It opens the sealed data once.

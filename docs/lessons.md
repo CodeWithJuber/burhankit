@@ -76,3 +76,16 @@ The headline claim did not survive. The kit caught typed numbers in the claim tw
 | The effect and its cost cancelled in the summary number | Keep both tests: the summary decides the claim, the test where the mechanism acts explains it |
 | The kit had no way to test an existing claim under new conditions | `--mode validation` |
 
+Then the separate verifier reported. Every number held and all seven verdicts stood. The
+explanation written beside them did not.
+
+| Mistake | Rule |
+| --- | --- |
+| The probe covered only the easiest case, and the assumption was marked as measured | A measurement resolves an assumption only for the cases it covered: `--covers` |
+| A must-not-move test measured a quantity that could not move | On the rehearsal, check that every test can fail |
+| One mean number blended two kinds of event with opposite signs | When the test set mixes kinds of event, write a test for each kind |
+| A part outside the tested factor carried most of the error at baseline conditions | Before the freeze, find out which part of the model carries the error |
+| The control was said to have the same information as the method, and did not | Write down exactly what each arm is given |
+| The first explanation of a failed test was wrong, and only the verifier caught it | An explanation of a result is a new claim: Inference until it has its own test |
+| The verifier could not check when the test data and the first models were made | `burhan seal` records how long a file existed unsealed; `burhan freeze` lists every file that already existed |
+
