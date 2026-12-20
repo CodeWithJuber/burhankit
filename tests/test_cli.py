@@ -112,7 +112,7 @@ class Flow(unittest.TestCase):
         (self.dir / "claim.md").write_text(CLAIM.format(status=status, failed=failed, number=number, open=open_, devs=devs))
 
     def start(self):
-        self.b("init", ok=True)
+        self.b("init", "--lens", "none", ok=True)    # these tests exercise the checks without a lens
         (self.dir / "card.md").write_text(CARD)
         (self.dir / "heldout.json").write_text(json.dumps({"a": 2.0, "b": 1.5, "ta": 10.0, "tb": 11.0}))
         (self.dir / "dev.json").write_text(json.dumps({"a": 3.0, "b": 2.5, "ta": 10.0, "tb": 10.5}))
@@ -270,8 +270,14 @@ class Flow(unittest.TestCase):
             self.assertIn(row, lens)
         self.assertIn("burhan lens stuck --at STATE", self.hook("session-start").stdout)
 
-    def test_no_lens_means_no_lens_prompt(self):
+    def test_the_quranic_lens_is_on_by_default(self):
         self.b("init", ok=True)
+        self.assertTrue((self.dir / "lens.md").exists())
+        self.assertEqual(json.loads((self.dir / ".burhan" / "state.json").read_text())["lens"], "quranic")
+        self.assertIn("Lens: quranic", self.hook("session-start").stdout)
+
+    def test_no_lens_means_no_lens_prompt(self):
+        self.b("init", "--lens", "none", ok=True)
         self.assertFalse((self.dir / "lens.md").exists())
         self.assertNotIn("Lens:", self.hook("session-start").stdout)
 
@@ -369,7 +375,7 @@ class Flow(unittest.TestCase):
 
 
     def test_validation_mode_skips_novelty_gates_but_must_name_its_parent(self):
-        self.b("init", "--mode", "validation", ok=True)
+        self.b("init", "--mode", "validation", "--lens", "none", ok=True)
         (self.dir / "card.md").write_text(CARD)
         (self.dir / "evaluate.py").write_text("print('ok')\n")
         self.b("freeze", "--no-sealed", "toy", ok=False)           # a validation run rehearses too

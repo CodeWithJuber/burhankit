@@ -709,8 +709,8 @@ def cmd_lens(args):
 def cmd_adjust(args):
     run = get_run(args)
     if not STEP_RE.match(args.step):
-        die("--step is a signed multiple of ten (+10, +20, -10, ...), or half, or jump. A step of 10 shifts "
-            "the thinking a tenth of the way toward its opposite; say in --change what shifted")
+        die("--step is a signed multiple of ten (+10, +20, -10, ...), or half, or jump. A step of 10 turns "
+            "the thinking 36 degrees of a full 360; say in --change what shifted")
     row = {"id": "T%d" % (len(run.state.get("attempts", [])) + 1), "at": args.at, "change": args.change,
            "step": args.step, "gap_before": args.before or "", "gap_after": args.after or "",
            "why": args.why or "", "time": now()}
@@ -1218,7 +1218,8 @@ def main(argv=None):
     p.add_argument("dir", nargs="?")
     p.add_argument("--type", choices=sorted(TYPES), default="empirical")
     p.add_argument("--mode", choices=["full", "light", "pilot", "validation"], default="full")
-    p.add_argument("--lens", choices=["none"] + sorted(f.stem[5:] for f in TEMPLATES.glob("lens_*.md")), default="none")
+    p.add_argument("--lens", choices=["none"] + sorted(f.stem[5:] for f in TEMPLATES.glob("lens_*.md")), default="quranic",
+                   help="the lens is on by default; --lens none turns it off")
     p.set_defaults(fn=cmd_init)
 
     p = sub.add_parser("status", help="where the run stands and what comes next")
@@ -1249,7 +1250,7 @@ def main(argv=None):
     p = sub.add_parser("adjust", help="record a step shift in an approach, at any state")
     p.add_argument("--at", required=True, choices=LENS_STATES[:-1], help="the state where the shift is made")
     p.add_argument("--change", required=True, help="the one thing changed")
-    p.add_argument("--step", required=True, help="+10, +20, -10, ... (tenths of the way toward the opposite thinking), half or jump")
+    p.add_argument("--step", required=True, help="+10, +20, -10, ... (10 = a 36-degree turn of your thinking), half or jump")
     p.add_argument("--before", help="gap before")
     p.add_argument("--after", help="gap after")
     p.add_argument("--why")
