@@ -6,8 +6,13 @@ know. The questions stand on their own and are listed in [algorithm.md](algorith
 ties each question to a text the researcher holds to, and keeps a one-line log of what the
 question changed.
 
-The gates and tests never depend on the lens. A run started with `--lens none` is checked
-exactly as strictly.
+The lens never decides a test or a gate. A run with a lens must record that the lens was
+used: `burhan check` asks for a lens line (or a written reason to skip it) at every state the
+run has reached, and for a stuck point whenever a test failed. A run started with `--lens none`
+is checked exactly as before, and `burhan lens` can turn the lens on at any state, for example
+the first time the work is stuck. The check sees that a line was recorded, with a passage, a
+named source and an action; it cannot see whether the text was fetched, so that stays a rule
+for the agent.
 
 ## The Quranic lens
 
@@ -31,6 +36,10 @@ translation renders "Produce your evidence, if you are telling the truth."
 
 ### The procedure
 
+The lens is called at the start of every state, and again whenever the work is stuck, at any
+state, before the stuck part becomes its own run. In the lens log, write the state, or
+`stuck at <state>`.
+
 ```
 LENS(state, situation):
   1. Write the situation in one plain sentence.
@@ -52,20 +61,22 @@ means.
 | State | Question | Passage |
 | --- | --- | --- |
 | S0 Frame | Why this problem? | [96:1-5](https://quran.com/96:1-5), [3:191](https://quran.com/3:191) |
-| S1 Map | Who already knows? | [16:43](https://quran.com/16:43), [18:66](https://quran.com/18:66) |
+| S1 Map | Who already knows? | [16:43](https://quran.com/16:43), [18:60](https://quran.com/18:60), [18:66](https://quran.com/18:66) |
 | G1 Novelty | Unknown, or only unknown to me? | [12:76](https://quran.com/12:76) |
-| G2 Worth | Am I following the best of what I heard? | [39:18](https://quran.com/39:18) |
+| G2 Worth | Am I following the best of what I heard? | [39:18](https://quran.com/39:18), [3:191](https://quran.com/3:191) |
 | S2 Critique | Is this held only because it was inherited? | [2:170](https://quran.com/2:170) |
 | S3 Split | Right material, right order? | [18:95-96](https://quran.com/18:95-96) |
-| S4 Diverge | Where in creation is this already solved? | [67:19](https://quran.com/67:19) |
+| S4 Diverge | Where in creation is this already solved? | [67:19](https://quran.com/67:19), [5:31](https://quran.com/5:31), [29:20](https://quran.com/29:20) |
 | S5 Ladder | Is every step written? | [96:4](https://quran.com/96:4) |
 | S6 Test | Have I looked again, and again? | [67:3-4](https://quran.com/67:3-4) |
 | D Diagnose | Am I following guesswork? | [17:36](https://quran.com/17:36), [53:28](https://quran.com/53:28) |
-| A Adjust | Am I striving properly? | [29:69](https://quran.com/29:69) |
+| A Adjust | Am I striving properly? | [29:69](https://quran.com/29:69), [94:5-6](https://quran.com/94:5-6) |
+| R Recurse, or stuck at any state | Am I giving up hope? | [12:87](https://quran.com/12:87) |
 | Decide | Have I consulted? | [42:38](https://quran.com/42:38) |
-| S8 Verify | Did I check this report before believing it? | [49:6](https://quran.com/49:6) |
+| S7 Combine | Does the whole hold against every attack? | [18:97](https://quran.com/18:97) |
+| S8 Verify | Did I check this report before believing it? | [49:6](https://quran.com/49:6), [27:27](https://quran.com/27:27), [2:260](https://quran.com/2:260) |
 | G3 Before the claim | Where is the proof? | [2:111](https://quran.com/2:111) |
-| S9 Claim | Am I claiming more than I know? | [17:85](https://quran.com/17:85) |
+| S9 Claim | Am I claiming more than I know? | [17:85](https://quran.com/17:85), [12:76](https://quran.com/12:76) |
 | S10 Hand off | Have I returned the trust? | [4:58](https://quran.com/4:58) |
 
 *Note: this reflection incorporates reasoning beyond the fetched canonical text and does not

@@ -65,7 +65,10 @@ that grow in the retelling.
    data (`burhan dry -- <command>`). `burhan freeze`.
 5. `burhan eval -- <command>`, then `burhan verdict <id> pass|fail` for every test on the card.
 6. On failure: name one failure class, change one thing by a signed step, log it. If stuck,
-   treat the stuck part as its own run.
+   treat the stuck part as its own run. Record each shift with `burhan adjust`, at any state.
+   If this folder has `lens.md`, open every state with its question and record it with
+   `burhan lens STATE ...`; when stuck, `burhan lens stuck --at STATE ...` before recursing.
+   `burhan check` asks for these lines.
 7. Write `claim.md` from the ledger. `burhan check` must pass.
 8. `burhan verify pack`, hand it to a separate verifier, `burhan verify record`.
 9. Gate G3, then hand off.

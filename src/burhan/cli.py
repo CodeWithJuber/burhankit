@@ -47,6 +47,11 @@ CLAIM_REQUIRED = ["What failed", "Claim", "Scope", "Established", "Measured", "I
 WRITE_TOOLS = {"Edit", "Write", "MultiEdit", "NotebookEdit"}
 PH_RE = re.compile(r"\{\{\s*([A-Za-z]\w*)\s*(?::([^}]+))?\}\}")
 TEST_RE = re.compile(r"^\s*[-*]\s*\**([SKMP]\d+)\**\s*[:.)]\s*(.+)$")
+# every state can be opened with the lens; "stuck" is a stuck point at any state
+LENS_STATES = ["S0", "S1", "G1", "G2", "S2", "S3", "S4", "S5", "S6", "D", "A", "R", "Decide",
+               "S7", "S8", "G3", "S9", "S10", "stuck"]
+# the author's words give +10, +20 and so on, and -10 when wrong; half and jump come from the URA document
+STEP_RE = re.compile(r"^([+-][1-9]\d*0)%?$|^(half|jump)$")
 
 
 # ---------------------------------------------------------------- helpers
@@ -429,6 +434,7 @@ def run_checks(run, strict_numbers=False):
                      "(burhan verify pack, then burhan verify record)" % status)
     if ver and ver.get("result") == "refuted" and idx > 0:
         E.append("the verifier refuted the claim: set Status back to draft until it is revised")
+    E.extend(lens_errors(run, idx))
     if run.pilot:
         if idx > 1:
             E.append("a method pilot cannot rise above 'claimed'")
@@ -493,6 +499,10 @@ def cmd_status(args):
     opens = [a for a in st.get("assumptions", []) if a["status"] == "open"]
     print("  open assumptions: %s" % (", ".join(a["id"] for a in opens) or "none"))
     print("  deviations: %s" % (", ".join(d["id"] for d in st.get("deviations", [])) or "none"))
+    if st.get("lens", "none") != "none":
+        print("  lens lines: %s" % (", ".join(sorted(lens_done(run))) or "none"))
+    print("  step shifts: %s" % (", ".join("%s %s at %s" % (a["id"], a["step"], a["at"])
+                                          for a in st.get("attempts", [])) or "none"))
     ver = st.get("verification")
     print("  verification: %s" % ("%s by %s (independent: %s)" % (ver["result"], ver["by"], ver["independent"]) if ver else "none"))
     cp = run.root / "claim.md"
@@ -535,6 +545,10 @@ def cmd_gate(args):
     run = get_run(args)
     st = run.state
     gates = st.setdefault("gates", {})
+    if run.gated and args.gate in ("g1", "g2") and st.get("lens", "none") != "none" \
+            and args.gate.upper() not in lens_done(run):
+        die("record the lens line for %s first: burhan lens %s --passage ... --source ... --action ..."
+            % (args.gate.upper(), args.gate.upper()))
     if not run.gated and args.gate in ("g1", "g2"):
         print("Gates G1 and G2 are skipped in %s mode. A pilot is never presented as research; "
               "a validation run names the claim it tests." % st["mode"])
@@ -574,6 +588,8 @@ def cmd_gate(args):
         g1 = gates.get("g1")
         if g1 and len(novelty_rows(run)) <= g1["rows"]:
             reasons.append("no fresh novelty search since G1: search again and log it in novelty.md")
+        if run.state.get("lens", "none") != "none" and "G3" not in lens_done(run):
+            reasons.append("no lens line for G3 (burhan lens G3 ...)")
         if not g1 and not novelty_rows(run):
             reasons.append("no search is logged in novelty.md. A run without G1 (validation or pilot) still "
                            "checks, before the claim, whether someone else already tested it")
@@ -629,6 +645,84 @@ def cmd_assume(args):
                                     ("  (covers: %s)" % a["covers"]) if a.get("covers") else ""))
         if not items:
             print("no assumptions logged")
+
+
+def lens_done(run):
+    """States that have a lens record, a written skip, or (for stuck) a record of any kind."""
+    return {r["state"] for r in run.state.get("lens_log", [])}
+
+
+def lens_required(run, status_idx):
+    """States whose lens line must exist before a claim at this status. Others stay available."""
+    need = ["S0", "S1"] + (["G1", "G2"] if run.gated else []) + ["S2", "S3", "S4", "S5", "S6", "S7", "S9"]
+    if any(v["result"] == "fail" for v in run.state.get("verdicts", {}).values()):
+        need += ["D", "A", "stuck"]
+    elif any(a["step"] == "jump" for a in run.state.get("attempts", [])):
+        need.append("stuck")    # a planned jump means the small steps were used up
+    if status_idx >= STATUS_LADDER.index("independently_checked"):
+        need.append("S8")
+    return need
+
+
+def lens_errors(run, status_idx):
+    if run.state.get("lens", "none") == "none":
+        return []
+    done = lens_done(run)
+    return ["no lens line for %s (burhan lens %s --passage ... --source ... --action ..., or --skip REASON%s)"
+            % (s, s, "" if s != "stuck" else "; a stuck point cannot be skipped")
+            for s in lens_required(run, status_idx) if s not in done]
+
+
+def _enable_lens(run, name):
+    """The lens may be turned on at any state, including the first time the work is stuck."""
+    run.state["lens"] = name
+    lp = run.root / "lens.md"
+    if not lp.exists():
+        lp.write_text((TEMPLATES / ("lens_%s.md" % name)).read_text())
+    run.log("lens_enabled", lens=name)
+    print("Lens %s turned on for this run; from now on burhan check asks for its lines." % name)
+
+
+def cmd_lens(args):
+    run = get_run(args)
+    if args.state == "stuck" and args.skip:
+        die("a stuck point cannot be skipped: write its lens line before the stuck part becomes its own run")
+    if not args.skip and not (args.passage and args.source and args.action):
+        die("a lens line needs --passage, --source (translation and tafsir, fetched with a source tool) "
+            "and --action (the one action it led to), or --skip REASON")
+    if args.state == "stuck" and not args.at:
+        die("say where the work is stuck: --at STATE")
+    if run.state.get("lens", "none") == "none":
+        _enable_lens(run, args.name)
+    row = {"state": args.state, "at": args.at or "", "passage": args.passage or "", "source": args.source or "",
+           "action": args.action or "", "skip": args.skip or "", "time": now()}
+    run.state.setdefault("lens_log", []).append(row)
+    run.save()
+    run.log("lens", **row)
+    label = "stuck at %s" % args.at if args.state == "stuck" else args.state
+    with open(run.root / "lens.md", "a") as f:
+        f.write("| %s | %s | %s | %s | %s |\n" % (label, "skipped" if args.skip else "recorded", row["passage"],
+                                                 row["source"], row["action"] or "skip: " + row["skip"]))
+    print("lens line recorded for %s" % label)
+
+
+def cmd_adjust(args):
+    run = get_run(args)
+    if not STEP_RE.match(args.step):
+        die("--step is a signed multiple of ten (+10, +20, -10, ...), or half, or jump. A step of 10 shifts "
+            "the thinking a tenth of the way toward its opposite; say in --change what shifted")
+    row = {"id": "T%d" % (len(run.state.get("attempts", [])) + 1), "at": args.at, "change": args.change,
+           "step": args.step, "gap_before": args.before or "", "gap_after": args.after or "",
+           "why": args.why or "", "time": now()}
+    run.state.setdefault("attempts", []).append(row)
+    run.save()
+    run.log("adjust", **row)
+    print("%s recorded: %s at %s, step %s" % (row["id"], args.change, args.at, args.step))
+    if run.state.get("lens", "none") != "none" and "A" not in lens_done(run):
+        print("Lens: the A row is still open (burhan lens A ...).")
+    if args.step == "jump" and "stuck" not in lens_done(run):
+        print("A jump means the small steps are used up: record the stuck point, burhan lens stuck --at %s ..."
+              % args.at)
 
 
 def cmd_source(args):
@@ -1050,6 +1144,11 @@ def hook(kind):
               % (st["type"], st["mode"], "frozen" if st.get("freeze") else "not frozen", len(st.get("evals", [])),
                  ", ".join("%s=%s" % kv for kv in sorted((t, v["result"]) for t, v in st.get("verdicts", {}).items())) or "none",
                  next_step(run)))
+        if st.get("lens", "none") != "none":
+            print("Lens: %s. Open every state with its question in lens.md and record it with burhan lens STATE; "
+                  "when stuck at any state, burhan lens stuck --at STATE before recursing. Fetch the text with a "
+                  "source tool, never from memory. burhan check asks for these lines before a claim. Lines so far: %s"
+                  % (st["lens"], ", ".join(sorted(lens_done(run))) or "none"))
         return 0
 
     if kind == "stop":
@@ -1135,6 +1234,26 @@ def main(argv=None):
     p.add_argument("--standard", help="what evidence a top claim would need")
     p.add_argument("--note")
     p.set_defaults(fn=cmd_gate)
+
+    p = sub.add_parser("lens", help="record the lens line for a state, or for a stuck point (state 'stuck')")
+    p.add_argument("state", choices=LENS_STATES)
+    p.add_argument("--at", help="for stuck: the state where the work is stuck")
+    p.add_argument("--passage")
+    p.add_argument("--source", help="translation and tafsir, as fetched")
+    p.add_argument("--action", help="the one action the lens led to")
+    p.add_argument("--skip", help="why this state has no lens line")
+    p.add_argument("--name", default="quranic", choices=sorted(f.stem[5:] for f in TEMPLATES.glob("lens_*.md")),
+                   help="the lens to turn on if the run has none yet")
+    p.set_defaults(fn=cmd_lens)
+
+    p = sub.add_parser("adjust", help="record a step shift in an approach, at any state")
+    p.add_argument("--at", required=True, choices=LENS_STATES[:-1], help="the state where the shift is made")
+    p.add_argument("--change", required=True, help="the one thing changed")
+    p.add_argument("--step", required=True, help="+10, +20, -10, ... (tenths of the way toward the opposite thinking), half or jump")
+    p.add_argument("--before", help="gap before")
+    p.add_argument("--after", help="gap after")
+    p.add_argument("--why")
+    p.set_defaults(fn=cmd_adjust)
 
     p = sub.add_parser("assume", help="log an assumption, resolve it, or list them")
     p.add_argument("action", choices=["add", "resolve", "list"])

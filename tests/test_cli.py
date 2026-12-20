@@ -263,6 +263,97 @@ class Flow(unittest.TestCase):
         self.claim(status="draft", number="25.0%")
         self.assertEqual(self.hook("stop").returncode, 0)        # drafts may be unfinished
 
+    def test_quranic_lens_covers_every_state_and_the_stuck_point(self):
+        self.b("init", "--lens", "quranic", ok=True)
+        lens = (self.dir / "lens.md").read_text()
+        for row in ("| S0 Frame |", "| R Recurse, or stuck |", "12:87", "| S7 Combine |", "| S10 Hand off |"):
+            self.assertIn(row, lens)
+        self.assertIn("burhan lens stuck --at STATE", self.hook("session-start").stdout)
+
+    def test_no_lens_means_no_lens_prompt(self):
+        self.b("init", ok=True)
+        self.assertFalse((self.dir / "lens.md").exists())
+        self.assertNotIn("Lens:", self.hook("session-start").stdout)
+
+    def lens(self, state, ok=True, **kw):
+        args = ["lens", state]
+        for k, v in kw.items():
+            args += ["--" + k, v]
+        return self.b(*args, ok=ok)
+
+    def full_lens_line(self, state, **kw):
+        return self.lens(state, passage="12:87", source="Abdel Haleem; Al-Muyassar", action="one action", **kw)
+
+    def test_a_lens_line_must_be_complete_and_a_stuck_point_cannot_be_skipped(self):
+        self.b("init", "--lens", "quranic", ok=True)
+        self.lens("S0", ok=False, passage="96:1-5")                      # no source, no action
+        self.lens("stuck", ok=False, at="S6", skip="no time")            # stuck cannot be skipped
+        self.lens("stuck", ok=False, passage="12:87", source="x", action="y")   # stuck needs --at
+        self.full_lens_line("stuck", at="S6")
+        self.lens("S2", skip="light loop, no old answer to criticise")
+        self.assertIn("stuck at S6", (self.dir / "lens.md").read_text())
+
+    def test_lens_lines_gate_the_claim_including_the_stuck_point(self):
+        self.to_verdicts()                         # no lens yet; M1 failed, so the work was stuck
+        self.claim()
+        self.b("check", ok=True)                   # a run without a lens is checked as before
+        self.full_lens_line("stuck", at="S6")      # the lens is turned on at the stuck point
+        r = self.b("check", ok=False)
+        for s in ("S0", "S1", "G1", "G2", "S2", "S3", "S4", "S5", "S6", "S7", "S9", "D", "A"):
+            self.assertIn("no lens line for %s " % s, r.stdout)
+        self.assertNotIn("no lens line for stuck", r.stdout)
+        with open(self.dir / "lens.md", "a") as f:   # a hand-typed row does not count
+            f.write("| S0 | typed | 96:1-5 | x | y |\n")
+        self.assertIn("no lens line for S0 ", self.b("check", ok=False).stdout)
+        for s in ("S0", "S1", "G1", "G2", "S2", "S4", "S5", "S6", "S7", "S9", "D", "A"):
+            self.full_lens_line(s)
+        self.lens("S3", skip="one piece only")
+        self.b("check", ok=True)
+        self.assertIn("lens lines:", self.b("status", ok=True).stdout)
+        self.claim(status="independently_checked")
+        self.b("verify", "record", "--by", "v", "--result", "confirmed", "--independent", ok=True)
+        self.assertIn("no lens line for S8", self.b("check", ok=False).stdout)
+        self.full_lens_line("S8")
+        self.b("check", ok=True)
+        with open(self.dir / "novelty.md", "a") as f:
+            f.write("| 11 | d | web | fresh search | nothing found | open |\n")
+        self.assertIn("no lens line for G3", self.b("gate", "g3", ok=False).stdout)
+        self.full_lens_line("G3")
+        self.b("gate", "g3", ok=True)
+
+    def test_with_a_lens_g1_and_g2_need_their_line_at_the_gate(self):
+        self.b("init", "--lens", "quranic", ok=True)
+        with open(self.dir / "novelty.md", "a") as f:
+            f.write("".join("| %d | d | web | q%d | nothing found | open |\n" % (i, i) for i in range(10)))
+        r = self.b("gate", "g1", "--verdict", "open", ok=False)
+        self.assertIn("lens line for G1", r.stderr + r.stdout)
+        self.assertNotIn("g1", json.loads((self.dir / ".burhan" / "state.json").read_text())["gates"])
+        self.full_lens_line("G1")
+        self.b("gate", "g1", "--verdict", "open", ok=True)
+        self.b("gate", "g2", "--scores", "1,2,1,2,2", "--by", "critic", ok=False)
+        self.full_lens_line("G2")
+        self.b("gate", "g2", "--scores", "1,2,1,2,2", "--by", "critic", ok=True)
+
+    def test_a_planned_jump_means_stuck(self):
+        self.b("init", "--lens", "quranic", ok=True)
+        self.claim()
+        self.assertNotIn("no lens line for stuck", self.b("check", ok=False).stdout)
+        r = self.b("adjust", "--at", "S5", "--change", "move to candidate C3", "--step", "jump", ok=True)
+        self.assertIn("burhan lens stuck --at S5", r.stdout)
+        self.assertIn("no lens line for stuck", self.b("check", ok=False).stdout)
+        self.full_lens_line("stuck", at="S5")
+        self.assertNotIn("no lens line for stuck", self.b("check", ok=False).stdout)
+
+    def test_step_shifts_can_be_recorded_at_any_state(self):
+        self.b("init", ok=True)
+        for at, step in (("S0", "+10"), ("S4", "+20"), ("S6", "-10"), ("A", "+10%"), ("A", "half"), ("S2", "jump")):
+            self.b("adjust", "--at", at, "--change", "one premise", "--step", step, ok=True)
+        for step in ("10", "+15", "-5", "0", "+0", "twice"):
+            self.b("adjust", "--at", "A", "--change", "x", "--step", step, ok=False)
+        out = self.b("status", ok=True).stdout
+        self.assertIn("T1 +10 at S0", out)
+        self.assertIn("T6 jump at S2", out)
+
     def test_pilot_is_capped_and_labelled(self):
         self.b("init", "--mode", "pilot", ok=True)
         (self.dir / "card.md").write_text(CARD)
