@@ -263,6 +263,18 @@ class Flow(unittest.TestCase):
         self.claim(status="draft", number="25.0%")
         self.assertEqual(self.hook("stop").returncode, 0)        # drafts may be unfinished
 
+    def test_quranic_lens_covers_every_state_and_the_stuck_point(self):
+        self.b("init", "--lens", "quranic", ok=True)
+        lens = (self.dir / "lens.md").read_text()
+        for row in ("| S0 Frame |", "| R Recurse, or stuck |", "12:87", "| S7 Combine |", "| S10 Hand off |"):
+            self.assertIn(row, lens)
+        self.assertIn("stuck at <state>", self.hook("session-start").stdout)
+
+    def test_no_lens_means_no_lens_prompt(self):
+        self.b("init", ok=True)
+        self.assertFalse((self.dir / "lens.md").exists())
+        self.assertNotIn("Lens:", self.hook("session-start").stdout)
+
     def test_pilot_is_capped_and_labelled(self):
         self.b("init", "--mode", "pilot", ok=True)
         (self.dir / "card.md").write_text(CARD)

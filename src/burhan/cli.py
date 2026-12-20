@@ -1050,6 +1050,10 @@ def hook(kind):
               % (st["type"], st["mode"], "frozen" if st.get("freeze") else "not frozen", len(st.get("evals", [])),
                  ", ".join("%s=%s" % kv for kv in sorted((t, v["result"]) for t, v in st.get("verdicts", {}).items())) or "none",
                  next_step(run)))
+        if st.get("lens", "none") != "none":
+            print("Lens: %s. Open every state with its row in lens.md, and when stuck at any state add a "
+                  "'stuck at <state>' row before recursing. Fetch the text with a source tool, never from memory."
+                  % st["lens"])
         return 0
 
     if kind == "stop":

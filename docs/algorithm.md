@@ -10,6 +10,7 @@ agent can resume from the files alone. If something is not in the files, it did 
 
 ```
 URA(problem P, budget B, depth d = 0):
+  every state below opens with its question; with a lens, LENS(state) too (see lens.md)
   repeat:                                        the problem-choice loop
      S0 FRAME      problem card: question, gap measure G, strongest baseline, tests
      S1 MAP        past attempts, similar solved cases, analogues in nature, tools
@@ -52,14 +53,14 @@ Every state opens with one question. The question is useful with or without a le
 | G2 Worth | Is this the best use of the effort? | A critic scores novelty, significance, generality, mechanism, feasibility, 0 to 2 each | gate record |
 | S2 Critique | Is this view held only because it was inherited? | Reproduces the baseline; tags each premise FACT, CONVENTION or GUESS; names the load-bearing one | assumptions |
 | S3 Split | Right material, right order? | Breaks the problem into pieces with the cheapest decisive test first | piece list |
-| S4 Diverge | Where is this already solved? | Several different approaches per piece by named moves; duplicates removed | candidate list |
+| S4 Diverge | Where is this already solved? | Several different approaches per piece by named moves; duplicates removed; a bridge contract for every idea borrowed from another field or from nature | candidate list |
 | S5 Ladder | Is every step written? | Climbs: plain idea, first maths, fit to data, theory or proof, algorithm | ladder record |
 | S6 Test | Have I looked again, and again? | Frozen evaluation on sealed data, once; verdict per test; error split by event | verdicts, ledger |
 | D Diagnose | Am I asserting what I do not know? | Names one of the [failure classes](failure-classes.md) and its first check | failure ledger |
 | A Adjust | Am I striving properly? | Changes one dimension by a signed step and logs gap before and after | attempt log |
-| R Recurse | | Treats the stuck part as a new run with half the budget | recursion tree |
+| R Recurse | Am I giving up hope? | Treats the stuck part as a new run with half the budget | recursion tree |
 | Decide | Have I consulted? | Persist, pivot the method, pivot the problem, park or stop. A human decides | decision |
-| S7 Combine | | Tests the assembled whole | results |
+| S7 Combine | Does the whole hold against every attack? | Tests the assembled whole | results |
 | S8 Verify | Did I check this report before believing it? | A separate verifier reruns and attacks the work | verifier report |
 | G3 Before the claim | Where is the proof? | Fresh novelty search; all machine checks; verification recorded | gate record |
 | S9 Claim | Am I claiming more than I know? | Failures first, bounded claim, layers, what was given | `claim.md` |
@@ -120,13 +121,42 @@ ADJUST(approach, gap G):
   loop:
     change that one dimension by step; run the smallest test
     log (dimension, signed step, G before, G after)
-    if G improved:        keep the change; step = step + 10%
+    if G improved:        keep the change; step = step + sign(step) * 10%   +10, +20, +30 or -10, -20
     else if first miss:   undo; step = -10%            try the other direction
     else:                 undo; step = step / 2        both directions missed: look closer
-    if step is under 2% and the last 4 tries gained nothing:
+    if |step| is under 2% and the last 4 tries gained nothing:
        if untried candidates from S4 remain: planned jump to the one most different
        else: class the failure as structural; go to S2, or to R
 ```
+
+`sign(step)` keeps a growing step in the direction that is working. Written as `step + 10%`,
+a gain after the reverse step would turn -10% into 0%, which changes nothing.
+
+**What 10% means when the thing is not a number.** Many research choices are not numbers.
+Read 10% as the smallest change that still means something: swap one component, relax one
+constraint, change one premise in the assumption table, add one source of data. Read 20% as
+two such changes, allowed only after one of them helped. The percentages are a discipline for
+moving in small, signed, recorded steps. They are not a physical quantity.
+
+- Stacking two changes that each helped is allowed as the +20% step, with their interaction
+  logged as untested.
+- A change is dropped only after its reverse step and its half-size step have been tried, or
+  the reason for stopping is logged.
+- A planned jump goes to a candidate written down at S4, for a stated reason, and keeps the
+  best result so far. It is not a random restart.
+- When stuck, and the run has a lens, write the lens line for R (or for the stuck state)
+  before recursing.
+
+Evidence behind this rule: halving and the planned jump came from a toy test in the source
+document (two-variable functions, 1,000 starts). It shows the logic of the rule, not how often
+it works in real research, and its script is not in this repository.
+
+## Tools for each step
+
+Name the bottleneck of the step, pick the tool built for it, and write the choice and the
+reason in the run files so a later agent can challenge it. Before any problem is called hard
+or parked, the tool choice for the failing step is challenged once. A tool limit is failure
+class 9. Ready-made, open-source tools come first; build only the part nothing else covers.
 
 ## S8: the eight checks
 
@@ -181,6 +211,11 @@ in a separate context, and neither is told which answer is hoped for.
 Full: everything above. Light: a card with an automatic evaluator, three past attempts and
 three similar cases, ten candidates with five kept different, the test loop, a separate
 verifier. Pilot: practice on a known result, labelled as such.
+
+**Always run a baseline.** Beside every run, run the plainest alternative with the same
+evaluator and the same budget: the best of N independent one-shot attempts. If the algorithm
+does not beat it on your problem, remove states, starting inside the loop. This is how the
+algorithm is kept honest about itself.
 
 ## Where the human decides
 

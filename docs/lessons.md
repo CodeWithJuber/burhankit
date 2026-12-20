@@ -16,6 +16,10 @@ look at how nature solves it.
 
 ## Version 2: two gates
 
+The author also set a third rule for version 2: with a lens, every state opens with its own
+question and passage. On 20 December 2026 he added that the lens matters most when the work is
+stuck, so a stuck point gets its own lens line too.
+
 | Mistake | Rule |
 | --- | --- |
 | A whole pilot rebuilt results that were already published | G1: the novelty gate, before any code |
@@ -25,6 +29,8 @@ look at how nature solves it.
 | A perfect score turned out to be a test artefact | A perfect result is checked for an artefact first |
 | Built-in structure was reported as if learned | "Given, not learned" on every claim |
 | The builder verified its own work | Without a separate verifier, status stays at `claimed` |
+| Two changes were stacked once, and their interaction was not tested | Stacking is allowed only as the +20% step, with the interaction logged as untested |
+| A change was tried once at one size and then dropped | A change is dropped only after its reverse and half-size steps are tried, or the reason for stopping is logged |
 
 ## Version 2.1
 
