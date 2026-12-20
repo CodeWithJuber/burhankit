@@ -17,8 +17,11 @@ look at how nature solves it.
 ## Version 2: two gates
 
 The author also set a third rule for version 2: with a lens, every state opens with its own
-question and passage. On 20 December 2026 he added that the lens matters most when the work is
-stuck, so a stuck point gets its own lens line too.
+question and passage. On 20 December 2026 the author added that the lens matters most when the
+work is stuck, so a stuck point gets its own lens line too. The same day the author defined the
+step: "apni thinking ko shift karna means 360 means opposite soch", that is, a step shifts one's
+own thinking, and the full turn is the opposite way of thinking. So 10% is a tenth of the way
+from the current thinking to its opposite, 20% two tenths, and -10% a tenth back.
 
 | Mistake | Rule |
 | --- | --- |

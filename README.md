@@ -65,7 +65,7 @@ flowchart TB
 
 ## The research flow — URA v2.4
 
-![Full URA v2.4 flowchart showing both research loops, the five-return stop, per-piece exit conditions, independent review, and the final claim gate.](assets/diagrams/02-research-flow.webp)
+![Full URA v2.4 flowchart showing both research loops, the five-return stop, per-piece exit conditions, independent review, the final claim gate, and the Q Lens band that opens every state and every stuck point.](assets/diagrams/02-research-flow.webp)
 
 <details>
 <summary>Mermaid source</summary>

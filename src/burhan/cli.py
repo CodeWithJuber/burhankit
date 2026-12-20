@@ -709,8 +709,8 @@ def cmd_lens(args):
 def cmd_adjust(args):
     run = get_run(args)
     if not STEP_RE.match(args.step):
-        die("--step is a signed multiple of ten (+10, +20, -10, ...), or half, or jump: the step as you "
-            "state it. Say in --change what this step changed")
+        die("--step is a signed multiple of ten (+10, +20, -10, ...), or half, or jump. A step of 10 shifts "
+            "the thinking a tenth of the way toward its opposite; say in --change what shifted")
     row = {"id": "T%d" % (len(run.state.get("attempts", [])) + 1), "at": args.at, "change": args.change,
            "step": args.step, "gap_before": args.before or "", "gap_after": args.after or "",
            "why": args.why or "", "time": now()}
@@ -1249,7 +1249,7 @@ def main(argv=None):
     p = sub.add_parser("adjust", help="record a step shift in an approach, at any state")
     p.add_argument("--at", required=True, choices=LENS_STATES[:-1], help="the state where the shift is made")
     p.add_argument("--change", required=True, help="the one thing changed")
-    p.add_argument("--step", required=True, help="+10, +20, -10, ..., half or jump; say in --change what it changed")
+    p.add_argument("--step", required=True, help="+10, +20, -10, ... (tenths of the way toward the opposite thinking), half or jump")
     p.add_argument("--before", help="gap before")
     p.add_argument("--after", help="gap after")
     p.add_argument("--why")

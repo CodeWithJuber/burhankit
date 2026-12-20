@@ -6,7 +6,7 @@ agent can resume from the files alone. If something is not in the files, it did 
 
 ## In one page
 
-![Full URA v2.4 flowchart showing both research loops, the five-return stop, per-piece exit conditions, independent review, and the final claim gate.](../assets/diagrams/02-research-flow.webp)
+![Full URA v2.4 flowchart showing both research loops, the five-return stop, per-piece exit conditions, independent review, the final claim gate, and the Q Lens band that opens every state and every stuck point.](../assets/diagrams/02-research-flow.webp)
 
 ```
 URA(problem P, budget B, depth d = 0):
@@ -132,8 +132,13 @@ ADJUST(approach, gap G):
 `sign(step)` keeps a growing step in the direction that is working. Written as `step + 10%`,
 a gain after the reverse step would turn -10% into 0%, which changes nothing.
 
-**What 10% means when the thing is not a number.** The author did not define the unit; the
-kit leaves it open and records each step as stated. The URA document proposes this reading.
+**What 10% means.** The author's definition (20 December 2026, see `lessons.md`): a step
+shifts your own thinking, and the full turn is the opposite thinking. A 10% step moves a tenth
+of the way from the current view toward its opposite; 20% moves two tenths; -10% moves a tenth
+back. 100% is thinking the opposite of where you started. Write in `--change` what the shift
+was and which opposite it moves toward. The kit records the step; it cannot measure the angle.
+
+**When the thing is not a number.** The URA document adds a practical reading.
 Many research choices are not numbers.
 Read 10% as the smallest change that still means something: swap one component, relax one
 constraint, change one premise in the assumption table, add one source of data. Read 20% as
