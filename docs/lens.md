@@ -6,8 +6,13 @@ know. The questions stand on their own and are listed in [algorithm.md](algorith
 ties each question to a text the researcher holds to, and keeps a one-line log of what the
 question changed.
 
-The gates and tests never depend on the lens. A run started with `--lens none` is checked
-exactly as strictly.
+The lens never decides a test or a gate. A run with a lens must record that the lens was
+used: `burhan check` asks for a lens line (or a written reason to skip it) at every state the
+run has reached, and for a stuck point whenever a test failed. A run started with `--lens none`
+is checked exactly as before, and `burhan lens` can turn the lens on at any state, for example
+the first time the work is stuck. The check sees that a line was recorded, with a passage, a
+named source and an action; it cannot see whether the text was fetched, so that stays a rule
+for the agent.
 
 ## The Quranic lens
 

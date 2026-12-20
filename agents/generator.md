@@ -16,4 +16,5 @@ First write the standard approach and label it BASELINE. Then give one approach 
 7. Start from the residue the current answer cannot explain.
 
 For each: the idea in two plain sentences, the assumption it changes, and the cheapest test
-that could kill it. Remove duplicates. Do not rank, and do not say which you prefer.
+that could kill it. For every idea borrowed from another field or from nature, write a bridge
+contract: what carries over, what is assumed, where the analogy breaks. Remove duplicates. Do not rank, and do not say which you prefer.

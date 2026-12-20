@@ -13,6 +13,8 @@
 | `burhan gate g3` | Before the claim: all checks, verification, a fresh search |
 | `burhan assume add "..."` / `resolve ID --how measured\|sourced\|dropped --evidence "..." [--covers "..."]` / `list` | The assumptions log. `--how measured` needs `--covers`: the cases the measurement covered |
 | `burhan source add URL` | Log a source you opened |
+| `burhan lens STATE --passage P --source "translation; tafsir" --action "..."` or `--skip REASON` | Record the lens line for a state. `burhan lens stuck --at STATE ...` records a stuck point, which cannot be skipped. Turns the Quranic lens on if the run has none |
+| `burhan adjust --at STATE --change "..." --step +10\|+20\|-10\|half\|jump [--before G] [--after G] [--why "..."]` | Record a step shift, at any state. A `jump` makes a stuck lens line required. What one step of 10 means is not fixed by the kit; say it in `--change` |
 | `burhan seal FILE...` | Seal held-out data until the frozen evaluation. Records how long each file existed before sealing |
 | `burhan dry -- COMMAND` | Rehearse the evaluation on development data. Sealed files are moved out of reach while it runs |
 | `burhan freeze [--no-sealed REASON] [--no-dry REASON]` | Lock the card and the files it lists under "Frozen files". Full and validation runs need a clean rehearsal of those files as they stand |
@@ -58,7 +60,10 @@ deviation. Sealed files unchanged. A verdict for every test. Claim has a status 
 every required section. Every failed test reported under "What failed". No typed decimals or
 percentages. Every placeholder resolves. Open assumptions listed under Conjecture or Open.
 Every deviation id reported. Every cited link logged as opened. Status no higher than the
-verification allows.
+verification allows. With a lens: a recorded lens line (or written skip) for S0, S1, G1 and G2
+when gated, S2 to S7 and S9; D, A and a stuck point when any test failed; a stuck point after
+any `jump`; S8 for a status of `independently_checked` or higher. `burhan gate g1`, `g2` and
+`g3` each need their own line first.
 
 ## Run folder
 

@@ -4,6 +4,14 @@
 
 Implements the Universal Research Algorithm, version 2.4.
 
+- `burhan lens STATE ...` records the lens line for a state, and `burhan lens stuck --at STATE`
+  a stuck point, which cannot be skipped. It turns the Quranic lens on in a run started without
+  one. With a lens, `burhan check` and the Stop hook ask for a line (or a written skip) at every
+  state the run has reached, and for a stuck point after a failed test or a planned jump; gates
+  G1, G2 and G3 each need their own line. **Breaking for runs already started with
+  `--lens quranic`:** record their lens lines before the next check.
+- `burhan adjust --at STATE --change "..." --step +10|+20|-10|half|jump` records a step shift at
+  any state. The signed step in the Adjust rule now grows in the direction that is working.
 - `--mode validation` for runs that test an existing claim under new conditions.
 - `burhan dry -- COMMAND` rehearses the evaluation on development data with sealed files out of
   reach. Full and validation runs cannot freeze without a clean rehearsal of the frozen files

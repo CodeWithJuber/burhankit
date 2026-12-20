@@ -10,11 +10,14 @@ Rules for this lens:
 4. The Quran is read on its own terms. It is not bent to fit a current scientific result, and no
    "scientific miracle" is claimed. Results change; the lens gives direction and conduct.
 5. An idea that came from reflection is tested like any other idea.
-6. Open every state with its row below. When stuck at any state, add a row `stuck at <state>`
-   with the R question before the stuck part becomes its own run.
+6. Open every state with its question below and record it with `burhan lens STATE --passage ...
+   --source ... --action ...` (or `--skip REASON`). When stuck at any state, record
+   `burhan lens stuck --at STATE ...` with the R question before the stuck part becomes its own
+   run; a stuck point cannot be skipped. `burhan check` asks for these lines before a claim.
+   Rows typed by hand into this file do not count.
 
 The passages are the author's references, linked to a state by reflection. Fetch and read each
-with a tafsir before using it; fill the last two columns when the state runs.
+with a tafsir before using it. Recorded lines are appended below the reference rows.
 
 | State | Lens question | Passage | Source (translation, tafsir) | The one action it led to |
 | --- | --- | --- | --- | --- |

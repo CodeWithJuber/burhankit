@@ -45,9 +45,12 @@ Run `burhan status` whenever you are unsure what comes next.
 4. Build on development data only. `/burhan:test` seals held-out data, freezes the card, runs
    the frozen evaluation and records a verdict for every test.
 5. If a test fails: name one failure class, change one thing by a signed step, log it.
-   A part that stays stuck becomes its own run. If the run has `lens.md`, open every state
-   with its row, and when stuck write a `stuck at <state>` row with the `lens-reader` agent
-   before recursing.
+   Record each shift with `burhan adjust --at STATE --change "..." --step +10|+20|-10|half|jump`;
+   shifts can be made at any state. A part that stays stuck becomes its own run.
+   If the run has a lens, open every state with its question, have the `lens-reader` agent
+   fetch the passage, and record it with `burhan lens STATE ...`. When stuck at any state,
+   record `burhan lens stuck --at STATE ...` before recursing. `burhan lens` also turns the
+   lens on in a run started without one.
 6. `/burhan:claim` writes the claim from the ledger and runs every machine check.
 7. `/burhan:verify` hands the work to an independent verifier and records the result.
 

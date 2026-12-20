@@ -57,7 +57,7 @@ Every state opens with one question. The question is useful with or without a le
 | S5 Ladder | Is every step written? | Climbs: plain idea, first maths, fit to data, theory or proof, algorithm | ladder record |
 | S6 Test | Have I looked again, and again? | Frozen evaluation on sealed data, once; verdict per test; error split by event | verdicts, ledger |
 | D Diagnose | Am I asserting what I do not know? | Names one of the [failure classes](failure-classes.md) and its first check | failure ledger |
-| A Adjust | Am I striving properly? | Changes one dimension by a signed step and logs gap before and after | attempt log |
+| A Adjust | Am I striving properly? | Changes one dimension by a signed step and logs gap before and after | attempt log (`burhan adjust`) |
 | R Recurse | Am I giving up hope? | Treats the stuck part as a new run with half the budget | recursion tree |
 | Decide | Have I consulted? | Persist, pivot the method, pivot the problem, park or stop. A human decides | decision |
 | S7 Combine | Does the whole hold against every attack? | Tests the assembled whole | results |
@@ -132,7 +132,9 @@ ADJUST(approach, gap G):
 `sign(step)` keeps a growing step in the direction that is working. Written as `step + 10%`,
 a gain after the reverse step would turn -10% into 0%, which changes nothing.
 
-**What 10% means when the thing is not a number.** Many research choices are not numbers.
+**What 10% means when the thing is not a number.** The author did not define the unit; the
+kit leaves it open and records each step as stated. The URA document proposes this reading.
+Many research choices are not numbers.
 Read 10% as the smallest change that still means something: swap one component, relax one
 constraint, change one premise in the assumption table, add one source of data. Read 20% as
 two such changes, allowed only after one of them helped. The percentages are a discipline for
@@ -144,8 +146,10 @@ moving in small, signed, recorded steps. They are not a physical quantity.
   the reason for stopping is logged.
 - A planned jump goes to a candidate written down at S4, for a stated reason, and keeps the
   best result so far. It is not a random restart.
-- When stuck, and the run has a lens, write the lens line for R (or for the stuck state)
-  before recursing.
+- A shift can be made and recorded at any state (`burhan adjust --at STATE`), not only after
+  a failed test. The author's own words give the steps +10, +20 and so on, and -10 when the
+  direction is wrong; halving and the planned jump come from the URA document.
+- When stuck, and the run has a lens, record `burhan lens stuck --at STATE` before recursing.
 
 Evidence behind this rule: halving and the planned jump came from a toy test in the source
 document (two-variable functions, 1,000 starts). It shows the logic of the rule, not how often
