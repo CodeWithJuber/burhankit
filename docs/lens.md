@@ -1,6 +1,6 @@
 # The lens
 
-A lens is an optional layer. At every state it asks one question that is about conduct, not
+A lens is a layer that is on by default and can be turned off. At every state it asks one question that is about conduct, not
 technique: why this problem, who already knows, where is the proof, am I claiming more than I
 know. The questions stand on their own and are listed in [algorithm.md](algorithm.md). A lens
 ties each question to a text the researcher holds to, and keeps a one-line log of what the
@@ -9,7 +9,7 @@ question changed.
 The lens never decides a test or a gate. A run with a lens must record that the lens was
 used: `burhan check` asks for a lens line (or a written reason to skip it) at every state the
 run has reached, and for a stuck point whenever a test failed. A run started with `--lens none`
-is checked exactly as before, and `burhan lens` can turn the lens on at any state, for example
+is checked without these lines, and `burhan lens` can turn the lens on at any state, for example
 the first time the work is stuck. The check sees that a line was recorded, with a passage, a
 named source and an action; it cannot see whether the text was fetched, so that stays a rule
 for the agent.
@@ -18,8 +18,8 @@ for the agent.
 
 ![Describe a situation, find and read passages with a named translation and tafsir, then log a reflection. Any research idea follows the usual tests.](../assets/diagrams/09-quranic-lens.webp)
 
-The author of this kit works with the Quran as his lens. `burhan init --lens quranic` adds
-`lens.md` to the run. The name of the kit comes from it: burhan means proof. In
+The author of this kit works with the Quran as his lens. `burhan init` adds `lens.md` to
+the run by default; `burhan init --lens none` leaves it out. The name of the kit comes from it: burhan means proof. In
 [2:111](https://quran.com/2:111) the phrase is هَاتُوا۟ بُرْهَـٰنَكُمْ, which Abdel Haleem's
 translation renders "Produce your evidence, if you are telling the truth."
 

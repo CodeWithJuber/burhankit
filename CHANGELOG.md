@@ -4,6 +4,7 @@
 
 Implements the Universal Research Algorithm, version 2.4.
 
+- **The Quranic lens is on by default** in `burhan init`; `--lens none` turns it off.
 - `burhan lens STATE ...` records the lens line for a state, and `burhan lens stuck --at STATE`
   a stuck point, which cannot be skipped. It turns the Quranic lens on in a run started without
   one. With a lens, `burhan check` and the Stop hook ask for a line (or a written skip) at every

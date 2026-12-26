@@ -287,10 +287,10 @@ failed, so the claim opens with the failure. Every number in the claim is read f
 
 The method opens every step with a question about conduct: why this problem, who already
 knows, where is the proof, am I claiming more than I know. A lens ties those questions to a
-text the researcher holds to. The author's lens is the Quran (`burhan init --lens quranic`),
+text the researcher holds to. The author's lens is the Quran, on by default in `burhan init`,
 used under strict rules: text fetched from a canonical source and never quoted from memory,
 reflection labelled as reflection, no "scientific miracle" claims, and the lens never decides
-a test. It is optional, and the checks are identical without it. See [docs/lens.md](docs/lens.md).
+a test. A run can turn it off with `--lens none`; the gates and tests are identical either way. See [docs/lens.md](docs/lens.md).
 
 ## Honest limits
 

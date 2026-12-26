@@ -43,7 +43,7 @@ URA(problem P, budget B, depth d = 0):
 ## States
 
 Every state opens with one question. The question is useful with or without a lens; see
-[lens.md](lens.md) for the optional passage attached to each.
+[lens.md](lens.md) for the passage attached to each (on by default; `--lens none` turns it off).
 
 | State | Question it opens with | What it does | What it writes |
 | --- | --- | --- | --- |
@@ -133,10 +133,9 @@ ADJUST(approach, gap G):
 a gain after the reverse step would turn -10% into 0%, which changes nothing.
 
 **What 10% means.** The author's definition (20 December 2026, see `lessons.md`): a step
-shifts your own thinking, and the full turn is the opposite thinking. A 10% step moves a tenth
-of the way from the current view toward its opposite; 20% moves two tenths; -10% moves a tenth
-back. 100% is thinking the opposite of where you started. Write in `--change` what the shift
-was and which opposite it moves toward. The kit records the step; it cannot measure the angle.
+turns your own thinking, measured against one full turn of 360°. A 10% step turns it 36°,
+20% turns it 72°, and -10% turns it 36° back. Write in `--change` what the turn was. The kit
+records the step; it cannot measure the angle.
 
 **When the thing is not a number.** The URA document adds a practical reading.
 Many research choices are not numbers.
