@@ -107,7 +107,6 @@ class Export(RunCase):
         self.to_verdicts()
         self.claim()
         self.b("assume", "add", "the noise is even", ok=True)
-        self.b("amend", "evaluate.py", "--reason", "a typing slip", ok=True)
         p, subject = self.export()
         self.assertEqual((p["producer"]["name"], p["kind"], p["standing"]), ("burhankit", "evaluation", "observed"))
         self.assertEqual(p["question"], "Does B beat A?")
@@ -115,7 +114,6 @@ class Export(RunCase):
         self.assertEqual({t["id"]: t["text"] for t in p["tests"]}["K1"], "we are wrong if B is worse than A")
         self.assertEqual(p["limits"][0], "Test M1 failed: runtime within 5%")
         self.assertIn("Open assumption A1: the noise is even", p["limits"])
-        self.assertIn("Deviation D1: amended evaluate.py: a typing slip", p["limits"])
         self.assertTrue(any(l.startswith("burhan check: assumption A1") for l in p["limits"]), p["limits"])
         evidence = {e["id"]: e for e in p["evidence"]}
         results = hashlib.sha256((self.dir / "results.json").read_bytes()).hexdigest()
@@ -125,6 +123,12 @@ class Export(RunCase):
         self.assertIn("eval-1", evidence)
         self.assertEqual(subject["claim.md"], hashlib.sha256((self.dir / "claim.md").read_bytes()).hexdigest())
         self.assertLessEqual({"claim.md", "card.md", "evaluate.py", "results.json"}, set(subject))
+
+    def test_a_change_to_the_plan_is_a_limit(self):
+        self.to_verdicts()
+        self.claim()
+        self.b("amend", "evaluate.py", "--reason", "a typing slip", ok=True)
+        self.assertIn("Deviation D1: amended evaluate.py: a typing slip", self.export()[0]["limits"])
 
     def test_a_test_without_a_verdict_is_unknown(self):
         self.to_verdicts()

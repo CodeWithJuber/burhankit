@@ -140,7 +140,7 @@ burhan receipt add ../receipt.json
 burhan receipt list
 ```
 
-Run both at the top of the repository, and write the receipt outside it. A new file inside changes the code state that the receipt is about.
+Run both at the top of the repository, and write the receipt outside it. A new file inside changes the code state that the receipt is about. Add the receipt right after you make it: any change in between makes ForgeKit call it stale, and so does another `burhan` command that writes to the run.
 
 `burhan receipt add` asks `forge verify --claim` about the file and stores the answer. It is proof only when all of these hold:
 
@@ -152,6 +152,8 @@ Every other answer is stored with its reason and proves nothing. The command the
 The proof goes stale when the stored receipt changes, or when any file in the repository changes. Files that git ignores do not count, and neither do the run's own pages such as `card.md` and `claim.md`. A commit alone changes nothing. If `claim.md` names a stale receipt such as `RC1` under Claim, Established or Measured, that is a problem for `burhan check`.
 
 A receipt shows that the tests passed. It does not show that they test the right thing. ForgeKit signs with a key on your machine, so a program that runs as you can sign too, or put something else in the place of `forge`. The list names the command that was used when it was not plain `forge`.
+
+The signature does not cover the whole file. With ForgeKit 2.7.0, an edit to the number of tests or to the field `ok` went unnoticed in our trial, and an edit to the test status was caught. BurhanKit uses only the four values above. Do not quote other fields of a receipt as proved.
 
 If `forge` is not installed, nothing is recorded. Install it with `npm install -g @codewithjuber/forgekit`, or name the command: `--forge 'npx --no-install forge'`. The command is started directly, never through a shell. `npx --no-install` finds ForgeKit only when the repository itself has it installed.
 
