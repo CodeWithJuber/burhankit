@@ -196,7 +196,7 @@ def problems(run, status=None):
             out.append("%s.%s A person decides: burhan review approve %s" % (why, stale, g))
         elif g not in PROPOSALS and not approved(run, g):
             r = current(run, g)
-            out.append("%s rejected %s: %s" % (plain(r["by"]), g, plain(r["statement"])))
+            out.append("%s. %s rejected %s: %s" % (why, plain(r["by"]), g, plain(r["statement"])))
     return out
 
 

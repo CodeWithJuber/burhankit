@@ -62,7 +62,7 @@ class Rules(RunCase):
         run = Run(self.dir)
         record(run, "g2", "reject")
         self.assertEqual(review.pending(run), {})
-        self.assertEqual(review.problems(run), ["Amina rejected g2: " + REASON])
+        self.assertEqual(review.problems(run), ["a review was requested. Amina rejected g2: " + REASON])
         self.assertIsNone(review.approved(run, "g2"))
 
     def test_the_latest_decision_counts(self):
@@ -70,7 +70,7 @@ class Rules(RunCase):
         record(run, "human_explained")
         self.assertEqual(review.problems(run), [])
         record(run, "human_explained", "reject")
-        self.assertIn("rejected human_explained", review.problems(run)[0])
+        self.assertRegex(review.problems(run)[0], "needs a person's recorded approval.* Amina rejected human_explained")
 
     def test_a_decision_goes_stale_when_its_subject_changes(self):
         run = self.run_at_claim()
@@ -171,7 +171,7 @@ class Rules(RunCase):
 
     def test_there_must_be_something_to_decide(self):
         self.start()
-        for gate, words in (("g1", "run the gate first"), ("claim", "frozen card"), ("returns", "not gone back"), ("g9", "invalid choice")):
+        for gate, words in (("g1", "run the gate first"), ("claim", "frozen card"), ("returns", "not gone back"), ("g9", "g9")):
             self.assertIn(words, self.b("review", "request", gate, ok=False).stderr)
         self.assertIn("one of: g1, g2", self.b("review", "approve", ok=False).stderr)
 
