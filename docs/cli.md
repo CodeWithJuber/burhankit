@@ -34,6 +34,10 @@
 | `burhan review request GATE [--note "..."]` | Ask a person to decide. GATE is `g1`, `g2`, `g3`, `pivot`, `park`, `returns`, `claim`, `human_explained`, `peer_reviewed` or `accepted`. `burhan check` fails until the decision is made |
 | `burhan review approve GATE` / `reject GATE` | The decision. It needs a person at a terminal, a name, a reason of at least five words, and a code shown on the screen. It goes stale when its subject changes |
 | `burhan review list` | Every decision, and what is still waiting |
+| `burhan export [--out FILE]` | Write the run as one evidence statement, with its open limits ([format](evidence-v1.md)). Without `--out` it is printed |
+| `burhan import FILE` | Store a handoff, a replay or another run's evaluation as reported material. It sets no verdict, no ledger entry and no status |
+| `burhan receipt add FILE [--forge COMMAND]` | Check a ForgeKit receipt (the output of `forge verify --json`) and store the answer. Exit code 1 when it proves nothing |
+| `burhan receipt list` | Every receipt, and whether it still counts |
 
 ## The ledger
 
