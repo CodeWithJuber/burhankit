@@ -1,0 +1,2 @@
+# The tests need the whole repository, so a source archive does not carry them.
+prune tests

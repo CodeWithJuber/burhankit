@@ -1,22 +1,27 @@
 [build-system]
-requires = ["setuptools>=64"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "burhankit"
-version = "0.1.1"
+dynamic = ["version"]
 description = "A research kit for AI agents that will not claim what it has not proved."
 readme = "README.md"
 requires-python = ">=3.11"
-license = { text = "MIT" }
+license = "MIT"
+license-files = ["LICENSE"]
 authors = [{ name = "Juber Shaikh" }]
 keywords = ["research", "reproducibility", "pre-registration", "preregistration", "verification", "ai-agents", "claude-code", "evidence", "open-science", "scientific-research"]
 classifiers = [
   "Programming Language :: Python :: 3",
-  "License :: OSI Approved :: MIT License",
   "Intended Audience :: Science/Research",
   "Topic :: Scientific/Engineering",
 ]
+
+# The kit itself needs nothing. These are for optional features and for working on the kit.
+[project.optional-dependencies]
+embeddings = ["model2vec>=0.13"]
+dev = ["jsonschema>=4.26", "ruff==0.17.8", "scipy>=1.17"]
 
 [project.urls]
 Homepage = "https://github.com/CodeWithJuber/burhankit"
@@ -24,8 +29,11 @@ Homepage = "https://github.com/CodeWithJuber/burhankit"
 [project.scripts]
 burhan = "burhan.cli:main"
 
+[tool.setuptools.dynamic]
+version = { attr = "burhan.__version__" }
+
 [tool.setuptools.packages.find]
 where = ["src"]
 
 [tool.setuptools.package-data]
-burhan = ["templates/*.md"]
+burhan = ["**/*.md", "**/*.json"]
