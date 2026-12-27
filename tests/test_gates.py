@@ -68,9 +68,9 @@ class Searches(NewRun):
         self.assertIn("a person", r.stderr)
         self.assertNotEqual(self.state["gates"]["g1"]["result"], "pass")
         self.assertTrue(any("a person" in e for e in gates.claim_errors(self.run_object(), "x")))
-        self.edit_state(reviews=[{"kind": "returns", "decision": "stop", "by": "a person"}])
+        self.edit_state(reviews=[{"gate": "returns", "decision": "reject", "by": "a person"}])
         self.g1(ok=False)
-        self.edit_state(reviews=[{"kind": "returns", "decision": "continue", "by": "a person"}])
+        self.edit_state(reviews=[{"gate": "returns", "decision": "approve", "by": "a person"}])
         self.g1(ok=True)
 
     def test_a_pass_after_five_returns_is_allowed(self):

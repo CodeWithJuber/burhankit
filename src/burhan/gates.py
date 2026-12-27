@@ -36,9 +36,9 @@ def _search_count(run):
 
 def stopped(run):
     """True when the run went back to the problem more often than allowed and no person has decided to go on.
-    Each recorded decision to continue allows five more returns."""
-    reviews = [r for r in run.state.get("reviews", []) if r.get("kind") == "returns"]
-    if reviews and reviews[-1].get("decision") != "continue":
+    Each recorded approval allows five more returns."""
+    reviews = [r for r in run.state.get("reviews", []) if r.get("gate") == "returns" and r.get("by")]
+    if reviews and reviews[-1].get("decision") != "approve":
         return True
     return run.state.get("loops", 0) > MAX_RETURNS * (1 + len(reviews))
 

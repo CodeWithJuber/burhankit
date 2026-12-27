@@ -21,11 +21,11 @@
 | `burhan eval [--reason "..."] -- COMMAND` | Run the frozen evaluation. A second run needs a reason and becomes a deviation |
 | `burhan amend FILE --reason "..."` | Unlock a frozen file and log deviation `D1`, `D2` ... |
 | `burhan verdict ID pass\|fail [--evidence E1,E2]` | Record the outcome of a test on the card |
-| `burhan evidence add ID --source file.json#key.path` | A number read from a JSON results file |
-| `burhan evidence add ID --expr "100 * (1 - E1 / E2)"` | A number computed from other ledger entries. It may start with a minus sign |
-| `burhan evidence add ID --const 3` | A design constant |
+| `burhan evidence add ID --source file.json#key.path` | A number read from a JSON file inside the run folder. The entry keeps the file's hash and where it came from. When the file changes, the entry stops working until it is recorded again; a result edited after its evaluation is refused |
+| `burhan evidence add ID --expr "100 * (1 - E1 / E2)"` | A number computed from other ledger entries. It may start with a minus sign. Numbers only, up to 500 characters |
+| `burhan evidence add ID --const 3` | A number that was chosen: a seed count, a size, a limit. The claim says "constant" beside it |
 | `burhan evidence show` | Every ledger entry with its current value |
-| `burhan render` | Write `claim.rendered.md` with numbers filled in and a provenance table |
+| `burhan render` | Write `claim.rendered.md` with numbers filled in and a provenance table. A number that the evaluation did not measure carries a word beside it: `(constant)`, `(exploratory)`, `(from typed numbers)` |
 | `burhan check [--strict-numbers]` | Run every machine check. Exit code 1 on any failure |
 | `burhan verify pack` | Write `verification_request.md`, failed tests first |
 | `burhan verify record --by NAME --result confirmed\|partly\|refuted [--independent]` | Record the verifier's outcome |
@@ -40,18 +40,36 @@
 
 ```json
 {
-  "E1": {"source": "results.json#model.error", "note": "held-out error"},
-  "E2": {"source": "results.json#seeds.2"},
+  "E1": {"source": "results.json#model.error", "sha": "3f0c...", "origin": "eval:1", "note": "held-out error"},
+  "E2": {"source": "results.json#seeds.2", "sha": "3f0c...", "origin": "eval:1"},
   "E3": {"expr": "100 * (1 - E1 / mean([E2, E1]))"},
   "C1": {"const": 3, "note": "number of seeds"}
 }
 ```
 
-Sources are JSON files; the path after `#` uses dots, with numbers for list positions.
-Expressions allow `+ - * / **`, brackets, lists, and `min max abs round sum len mean median
-stdev sqrt`. Nothing else is evaluated.
+Add entries with `burhan evidence add`, not by hand: it fills in `sha` and `origin`. Sources are
+JSON files inside the run folder; the path after `#` uses dots, with numbers for list positions.
+Expressions allow `+ - * / **` on numbers, lists, and `min max abs round sum len mean median
+stdev sqrt`. Nothing else is evaluated. Text, NaN and infinity are refused, and so are sizes that
+would hang the tool.
+
+`origin` says where the file came from. The tool works it out from the hashes the evaluation left,
+so typing another value does not help.
+
+| Origin | Meaning | In the rendered claim |
+| --- | --- | --- |
+| `eval:1` | Written by evaluation 1, which finished cleanly | nothing added |
+| `stats` | Written by `burhan stats` from numbers typed on the command line | `(from typed numbers)` |
+| `other` | Any other file | `(exploratory)`. It cannot support a verdict |
 
 In `claim.md`, write `{{E1}}` or give a Python format: `{{E1:.2f}}`, `{{E3:.1f}}`.
+
+Every typed number in the claim is an error: counts (`95 out of 100`), units (`400ms`, `3.2x`),
+ranges, and numbers in code spans too. A result goes in with `--source`, a chosen number with
+`--const`. Left alone: ids such as S1, E3 or D1, ISO dates, headings, link targets, list numbers, and
+names such as `v2.3` or `ResNet-50`. Numbers written as words are not checked, because "one" and
+"two" are mostly ordinary prose. In runs from before version 0.2 only decimals and percentages are
+errors, and `--strict-numbers` turns the rest on.
 
 ## What `burhan check` checks
 
