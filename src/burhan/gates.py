@@ -44,7 +44,7 @@ def stopped(run):
 
 
 STOPPED = ("the run went back to the problem more than %d times. It stops here until a person decides what happens "
-           "next. Report the best candidates and what each lacks" % MAX_RETURNS)
+           "next (burhan review approve returns). Report the best candidates and what each lacks" % MAX_RETURNS)
 
 
 def claim_errors(run, text):

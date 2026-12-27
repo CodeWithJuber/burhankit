@@ -66,6 +66,7 @@ class Searches(NewRun):
         self.assertIn("a person", r.stdout)
         r = self.g1(ok=False)
         self.assertIn("a person", r.stderr)
+        self.assertIn("burhan review approve returns", r.stderr)
         self.assertNotEqual(self.state["gates"]["g1"]["result"], "pass")
         self.assertTrue(any("a person" in e for e in gates.claim_errors(self.run_object(), "x")))
         self.edit_state(reviews=[{"gate": "returns", "decision": "reject", "by": "a person"}])
