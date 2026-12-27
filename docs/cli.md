@@ -61,6 +61,10 @@ refused, because it mentions the file and does not run it.
 `started`. It becomes `finished` when the command ends. If the process was killed, the next
 command marks it `interrupted`. In every case the sealed data counts as opened.
 
+On Linux and macOS, a script that outlives a killed `burhan eval` keeps the evaluation on record as
+running until it ends. Windows cannot pass the lock on, so there the evaluation is marked `interrupted`
+while the script may still be running. Stop it before you go on.
+
 Each evaluation leaves a manifest, `.burhan/eval_N.json`: the command, the hashes of the frozen
 files, the sealed files, the log and every file the command wrote, the Python version, the
 platform, the exit code and the times. The hash of the manifest is kept in the state.

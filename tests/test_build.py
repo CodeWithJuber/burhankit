@@ -25,10 +25,18 @@ SECRET = "SYNTHETIC_OUTSIDE_SECRET"
 SKILL_TEXT = f"The tool is `python3 \"${{CLAUDE_PLUGIN_ROOT}}/scripts/burhan\"`. Elsewhere, look in the {build.OTHER_HOSTS}."
 
 
+def remove(folder):
+    """git writes read-only files, and Windows refuses to delete those."""
+    for path in folder.rglob("*"):
+        if not path.is_symlink():
+            path.chmod(0o700)
+    shutil.rmtree(folder)
+
+
 class TreeCase(unittest.TestCase):
     def copy(self):
         base = Path(tempfile.mkdtemp()).resolve()
-        self.addCleanup(shutil.rmtree, base)
+        self.addCleanup(remove, base)
         shutil.copytree(ROOT, base / "tree", symlinks=True, ignore=shutil.ignore_patterns(
             ".git", ".venv", "assets", "build", "dist", "examples", "*.egg-info", "__pycache__"))
         (base / "secret.md").write_text(SECRET, encoding="utf-8")

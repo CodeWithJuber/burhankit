@@ -1,6 +1,7 @@
 """A claim may not outlive its evidence: the log chain, the frozen evaluation, stale records, status proof."""
 import json
 import os
+import shlex
 import shutil
 import signal
 import subprocess
@@ -14,6 +15,15 @@ from helpers import CARD, ROOT, RunCase
 from burhan import core, integrity
 
 PY = sys.executable
+CARD_PY = shlex.quote(PY)       # as a card writes it: a Windows path holds backslashes
+
+
+def kill_all(process):
+    """End a process and everything it started, without warning."""
+    if os.name == "nt":
+        subprocess.run(["taskkill", "/F", "/T", "/PID", str(process.pid)], capture_output=True)
+    else:
+        os.killpg(process.pid, signal.SIGKILL)
 
 
 class Base(RunCase):
@@ -68,7 +78,7 @@ class Base(RunCase):
         log = self.dir / ".burhan" / "log.jsonl"
         lines = [{k: v for k, v in json.loads(l).items() if k != "prev"} for l in log.read_text().splitlines()]
         log.write_text("".join(json.dumps(l) + "\n" for l in lines))
-        self.edit("card.md", "## Evaluation command\n%s evaluate.py\n\n" % PY, "")
+        self.edit("card.md", "## Evaluation command\n%s evaluate.py\n\n" % CARD_PY, "")
         self.set_state(lambda st: st["freeze"]["files"]["card.md"].update(sha=core.sha256(self.dir / "card.md")))
 
 
@@ -142,20 +152,20 @@ class LogChain(Base):
 class Evaluation(Base):
     def test_the_card_must_hold_a_command_that_runs_a_frozen_file(self):
         self.ready()
-        line = "%s evaluate.py\n\n## Given" % PY
+        line = "%s evaluate.py\n\n## Given" % CARD_PY
         for cmd, says in (("echo evaluate.py", "must run a frozen file"),
-                          ("%s my_evaluate.py" % PY, "must run a frozen file"),
-                          ("%s my_evaluate.py evaluate.py" % PY, "must run a frozen file"),
-                          ("%s -c 1 evaluate.py" % PY, "must run a frozen file"),
+                          ("%s my_evaluate.py" % CARD_PY, "must run a frozen file"),
+                          ("%s my_evaluate.py evaluate.py" % CARD_PY, "must run a frozen file"),
+                          ("%s -c 1 evaluate.py" % CARD_PY, "must run a frozen file"),
                           ("pyhton-not-there evaluate.py", "command not found"),
-                          ("%s evaluate.py > out.txt" % PY, "without a shell"),
-                          ("%s evaluate.py\n%s other.py" % (PY, PY), "one command on one line"),
+                          ("%s evaluate.py > out.txt" % CARD_PY, "without a shell"),
+                          ("%s evaluate.py\n%s other.py" % (CARD_PY, CARD_PY), "one command on one line"),
                           ("none", "needs an evaluation command"),
                           ("TODO", "still says TODO"), ("", "missing or empty")):
             (self.dir / "my_evaluate.py").write_text("print(1)\n")
             (self.dir / "card.md").write_text(self.card(line, cmd + "\n\n## Given"))
             self.fails("freeze", says=says)
-        (self.dir / "card.md").write_text(self.card(line, "```\n%s \\\n  evaluate.py\n```\n\n## Given" % PY))
+        (self.dir / "card.md").write_text(self.card(line, "```\n%s \\\n  evaluate.py\n```\n\n## Given" % CARD_PY))
         self.b("freeze", ok=True)
         self.assertEqual(self.state["freeze"]["command"], [PY, "evaluate.py"])
 
@@ -229,7 +239,7 @@ class Evaluation(Base):
         self.assertIn("still running", self.b("status", ok=True).stdout)
         self.assertEqual(self.state["evals"][0]["status"], "started")
         self.fails("eval", "--reason", "x", says="still running")
-        os.killpg(p.pid, signal.SIGKILL)
+        kill_all(p)
         p.wait()
         r = self.b("status", ok=True)
         self.assertIn("interrupted", r.stdout)
@@ -242,15 +252,16 @@ class Evaluation(Base):
         self.fails("seal", "dev.json", says="already run")
         self.fails("eval", says="already opened by evaluation #1")
 
+    @unittest.skipIf(os.name == "nt", "on Windows a script cannot inherit the lock of the kit that started it")
     def test_an_evaluation_whose_parent_died_is_still_running_until_it_ends(self):
         p = self.start_long()
-        os.kill(p.pid, signal.SIGKILL)      # only the kit; the script lives on
+        p.kill()      # only the kit; the script lives on
         p.wait()
         try:
             self.b("status", ok=True)
             self.assertEqual(self.state["evals"][0]["status"], "started")
         finally:
-            os.killpg(p.pid, signal.SIGKILL)
+            kill_all(p)
         time.sleep(0.3)
         self.b("status", ok=True)
         self.assertEqual(self.state["evals"][0]["status"], "interrupted")
@@ -271,7 +282,7 @@ class Evaluation(Base):
         self.assertIn(b"--- stderr ---\nerr", (self.dir / ".burhan" / "eval_1.log").read_bytes())
 
     def test_a_command_that_never_needed_the_sealed_data_is_pointed_out(self):
-        self.frozen(card=self.card("%s evaluate.py\n" % PY, "%s evaluate.py dev.json\n" % PY))
+        self.frozen(card=self.card("%s evaluate.py\n" % CARD_PY, "%s evaluate.py dev.json\n" % CARD_PY))
         self.b("eval", ok=True)
         self.b("verify", "pack", ok=True)
         self.assertIn("also ran cleanly in the rehearsal", (self.dir / "verification_request.md").read_text())
@@ -450,7 +461,7 @@ class Verdicts(Base):
 
     def manual_run(self):
         self.b("init", "--type", "math", "--lens", "none", ok=True)
-        (self.dir / "card.md").write_text(self.card("%s evaluate.py\n" % PY, "none\n").replace("evaluate.py", "plan.md")
+        (self.dir / "card.md").write_text(self.card("%s evaluate.py\n" % CARD_PY, "none\n").replace("evaluate.py", "plan.md")
                                           .replace("Type: empirical", "Type: math"))
         (self.dir / "plan.md").write_text("prove it\n")
         self.gates()
@@ -762,7 +773,7 @@ class GitHook(Base):
                                   capture_output=True, text=True)
         git("init", "-q")
         (repo / "bin").mkdir()
-        (repo / "bin" / "burhan").write_text("#!/bin/sh\nexec %s %s \"$@\"\n" % (PY, ROOT / "scripts" / "burhan"))
+        (repo / "bin" / "burhan").write_text("#!/bin/sh\nexec %s %s \"$@\"\n" % (CARD_PY, ROOT / "scripts" / "burhan"))
         (repo / "bin" / "burhan").chmod(0o755)
         shutil.copy(ROOT / "hooks" / "git" / "pre-commit", repo / ".git" / "hooks" / "pre-commit")
         self.dir = repo / "my study"        # a run in a subfolder, with a space in its name
