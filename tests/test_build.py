@@ -2,6 +2,7 @@
 import contextlib
 import datetime
 import hashlib
+import http.server
 import importlib.util
 import io
 import json
@@ -11,6 +12,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 import tomllib
 import unittest
 import zipfile
@@ -374,6 +376,43 @@ class WorkflowTests(unittest.TestCase):
         self.assertEqual(set(re.findall(r"([\w-]+): write", publish)), {"contents", "id-token", "attestations"})
         for forbidden in ("--clobber\n", "gh release create", "git tag", "git push"):
             self.assertNotIn(forbidden, release)
+
+
+class DownloadTests(unittest.TestCase):
+    """A real server on this machine, so the errors are the ones Python raises."""
+
+    def fetch(self, *answers):
+        asked = []
+
+        class Site(http.server.BaseHTTPRequestHandler):
+            def do_GET(self):
+                code = answers[min(len(asked), len(answers) - 1)]
+                asked.append(code)
+                self.send_response(code)
+                self.end_headers()
+                self.wfile.write(b"schema" if code == 200 else b"")
+
+            def log_message(self, *_):
+                pass
+
+        with http.server.HTTPServer(("127.0.0.1", 0), Site) as site:
+            threading.Thread(target=site.serve_forever, daemon=True).start()
+            try:
+                with contextlib.redirect_stdout(io.StringIO()):
+                    return build.download(f"http://127.0.0.1:{site.server_port}/", wait=0), asked
+            except OSError as exc:
+                return exc.code, asked
+            finally:
+                site.shutdown()
+
+    def test_a_busy_site_is_asked_again(self):
+        self.assertEqual(self.fetch(503, 429, 200), (b"schema", [503, 429, 200]))
+
+    def test_a_site_that_stays_down_is_an_error(self):
+        self.assertEqual(self.fetch(503), (503, [503] * 4))
+
+    def test_a_refusal_is_not_asked_again(self):
+        self.assertEqual(self.fetch(404), (404, [404]))
 
 
 if __name__ == "__main__":

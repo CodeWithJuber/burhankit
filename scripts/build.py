@@ -356,17 +356,33 @@ def release_check(tag):
     return 0
 
 
+def download(url, tries=4, wait=5):
+    """The bytes at a web address. A site that is busy or down for a moment gets more tries; a refusal does not."""
+    import time
+    from urllib.error import HTTPError
+    from urllib.request import urlopen
+    for left in reversed(range(tries)):
+        try:
+            with urlopen(url, timeout=30) as response:
+                return response.read()
+        except OSError as exc:      # HTTPError and a lost connection are both of this kind
+            refused = isinstance(exc, HTTPError) and exc.code not in (429, 500, 502, 503, 504)
+            if refused or not left:
+                raise
+            print(f"{url} did not answer ({exc}). Trying again in {wait} seconds.")
+            time.sleep(wait)
+            wait *= 3
+
+
 def schema():
     try:
         import jsonschema
-        from urllib.request import urlopen
     except ImportError:
         print("The schema command requires jsonschema; offline checks do not.")
         return 2
     for name, (source, digest) in SCHEMAS.items():
         try:
-            with urlopen(source, timeout=30) as response:
-                content = response.read()
+            content = download(source)
             if hashlib.sha256(content).hexdigest() != digest:
                 raise ValueError("the downloaded schema does not match its recorded hash")
             specification = json.loads(content)
