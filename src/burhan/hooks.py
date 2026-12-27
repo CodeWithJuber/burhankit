@@ -132,10 +132,12 @@ def hook(kind):
                  ", ".join("%s=%s" % kv for kv in sorted((t, v["result"]) for t, v in st.get("verdicts", {}).items())) or "none",
                  next_step(run)))
         if lens_on(run):
-            print("Lens: %s. Open every state with its question in lens.md and record it with burhan lens STATE; "
-                  "when stuck at any state, burhan lens stuck --at STATE before recursing. Fetch the text with a "
-                  "source tool, never from memory. burhan check asks for these lines before a claim. Lines so far: %s"
-                  % (st["lens"], ", ".join(sorted(lens_done(run))) or "none"))
+            when = ("Open every state with its question in lens.md and record it with burhan lens STATE" if run.legacy else
+                    "It opens the root question (S0 or S1) and each gate, with the questions in lens.md: burhan lens STATE. "
+                    "Child questions do not repeat it")
+            print("Lens: %s. %s; when stuck at any state, burhan lens stuck --at STATE before recursing. Fetch the "
+                  "text with a source tool, never from memory. burhan check asks for these lines before a claim. "
+                  "Lines so far: %s" % (st["lens"], when, ", ".join(sorted(lens_done(run))) or "none"))
         return 0
 
     if kind == "stop":
