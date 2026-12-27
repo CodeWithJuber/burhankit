@@ -33,8 +33,8 @@ jobs:
         run: python ../../scripts/burhan check
         working-directory: examples/median-of-means
 
-  # For information only: nobody has run the kit on these systems yet, so a failure here does not
-  # fail the build. Remove continue-on-error once a system passes.
+  # For information only: these systems were not tested when this job was written, so a failure
+  # here does not fail the build. Remove continue-on-error once a system passes.
   other-systems:
     runs-on: ${{ matrix.os }}
     continue-on-error: true

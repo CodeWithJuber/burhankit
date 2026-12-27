@@ -5,8 +5,9 @@ agent hosts. A change to any of these can affect everyone who installs the kit.
 
 ## Report privately
 
-Open the repository's **Security** tab on GitHub and choose **Report a vulnerability**. Please do
-this for:
+Open the repository's **Security** tab on GitHub and choose **Report a vulnerability**. If that
+button is missing, open a public issue that only asks for a private contact, with no details.
+Please do this for:
 
 - text in a skill, agent prompt, template or rules file that would make an agent leak data, run
   unrelated commands or ignore the person it works for;
@@ -32,16 +33,17 @@ sure, report it privately.
 
 ## How packages are built
 
-`scripts/build.py zip` packs a fixed list of files into one ZIP. The build stops if a packaged folder holds a file
-that is not on the list or lacks one that is, if a packaged file is a symlink, or if a manifest or
-copied file does not match its source. The same files give the same ZIP bytes on every machine.
+`scripts/build.py zip` packs a fixed list of files into one ZIP. The build stops if a packaged
+folder holds a file that is not on the list or lacks one that is, if a packaged file is a symlink,
+or if a manifest or copied file does not match its source. The ZIP holds no times or machine
+details, so the same files give the same bytes. The checks build it twice and compare.
 
 `SHA256SUMS` holds the hash of the ZIP. `provenance.json` holds the version, the source commit and
 whether the checkout had uncommitted changes. A hash shows whether a file changed after the list
 was made. It does not show who made the file.
 
-No release has been published yet. When one is, its workflow is set up to attach these three files
-and a GitHub build attestation, which you can check with
+Release v0.1.0 has no attached files. For later releases, the release workflow is set up to attach
+these three files and to record a GitHub build attestation, which you can check with
 `gh attestation verify burhan-plugin.zip --repo CodeWithJuber/burhankit`. This has not run for a
 real release yet.
 
