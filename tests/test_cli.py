@@ -1,12 +1,11 @@
 """End-to-end tests for the burhan CLI. Standard library only: python3 -m unittest discover -s tests -v"""
 import json
-import os
 import sys
 import unittest
 
 from helpers import CARD, CLAIM, RunCase
 from burhan import stats
-from burhan.cli import safe_eval, typed_numbers
+from burhan.ledger import safe_eval, typed_numbers
 
 
 class Flow(RunCase):

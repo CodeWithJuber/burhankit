@@ -6,9 +6,13 @@ where the question is whether a difference is larger than the noise.
 from __future__ import annotations
 
 import itertools
+import json
 import math
 import random
 import statistics
+from pathlib import Path
+
+from .core import die
 
 
 def _diffs(a, b):
@@ -102,3 +106,30 @@ def compare(a, b, paired=False, seed=0):
         "ci_excludes_zero": lo > 0 or hi < 0,
         "note": "With few samples the smallest possible p is large. Report the spread and the interval, not only p.",
     }
+
+
+def cmd_stats(args):
+    if args.action == "holm":
+        ps = [float(x) for x in args.p.split(",")]
+        out = {"p": ps, "p_holm": holm(ps)}
+    else:
+        if not args.a or not args.b:
+            die("usage: burhan stats compare --a 1.0,1.2,0.9 --b 1.5,1.6,1.4 [--paired] [--out file.json]")
+        a = [float(x) for x in args.a.split(",")]
+        b = [float(x) for x in args.b.split(",")]
+        out = compare(a, b, paired=args.paired)
+    text = json.dumps(out, indent=1)
+    if args.out:
+        Path(args.out).write_text(text + "\n")
+    print(text)
+
+
+def register(sub):
+    p = sub.add_parser("stats", help="small-sample statistics: compare two sets of runs, or Holm correction")
+    p.add_argument("action", choices=["compare", "holm"])
+    p.add_argument("--a")
+    p.add_argument("--b")
+    p.add_argument("--paired", action="store_true")
+    p.add_argument("--p")
+    p.add_argument("--out")
+    p.set_defaults(fn=cmd_stats)
