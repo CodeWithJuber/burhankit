@@ -1,5 +1,6 @@
 """Shared fixtures: a small run (card, sealed data, evaluation script) and the commands that drive it."""
 import json
+import shlex
 import subprocess
 import sys
 import tempfile
@@ -44,12 +45,15 @@ heldout.json is sealed.
 ## Frozen files
 - evaluate.py
 
+## Evaluation command
+@PY@ evaluate.py
+
 ## Given, not learned
 none
 
 ## Budget
 small
-"""
+""".replace("@PY@", shlex.quote(sys.executable))
 
 CLAIM = """# Claim
 
@@ -59,7 +63,7 @@ Status: {status}
 {failed}
 
 ## Claim
-B had {number} lower error than A.
+B had {number} lower error than A. [tests: S1, K1]
 
 ## Scope
 One data set.
@@ -68,7 +72,7 @@ One data set.
 ### Established
 none
 ### Measured
-S1 passed.
+S1 passed. [tests: S1]
 ### Inference
 none
 ### Conjecture
@@ -107,8 +111,13 @@ class RunCase(unittest.TestCase):
         data.setdefault("cwd", str(self.dir))
         return self.b("hook", kind, stdin=json.dumps(data))
 
-    def claim(self, status="claimed", failed="M1 failed.", number="{{E3:.1f}}%", open_="none", devs="none"):
-        (self.dir / "claim.md").write_text(CLAIM.format(status=status, failed=failed, number=number, open=open_, devs=devs))
+    def claim(self, status="claimed", failed="M1: FAIL. runtime within 5%", number="{{E3:.1f}}%", open_="none", devs="none",
+              more=""):
+        """Write the claim and ask the kit to promote it. When the kit refuses, the status is typed by hand."""
+        text = CLAIM.format(status="draft", failed=failed, number=number, open=open_, devs=devs) + more
+        (self.dir / "claim.md").write_text(text)
+        if status != "draft" and self.b("promote", status).returncode:
+            (self.dir / "claim.md").write_text(text.replace("Status: draft", "Status: " + status))
 
     def start(self):
         self.b("init", "--lens", "none", ok=True)    # these tests exercise the checks without a lens
@@ -136,12 +145,25 @@ class RunCase(unittest.TestCase):
         self.b("seal", "heldout.json", ok=True)
         self.dry()
         self.b("freeze", ok=True)
-        self.b("eval", "--", sys.executable, "evaluate.py", ok=True)
+        self.b("eval", ok=True)
         self.b("evidence", "add", "E1", "--source", "results.json#a", ok=True)
         self.b("evidence", "add", "E2", "--source", "results.json#b", ok=True)
         self.b("evidence", "add", "E3", "--expr", "100 * (1 - E2 / E1)", ok=True)
-        for t, v in (("S1", "pass"), ("K1", "pass"), ("M1", "fail"), ("P1", "pass")):
-            self.b("verdict", t, v, ok=True)
+        self.b("evidence", "add", "T1", "--source", "results.json#ta", ok=True)
+        self.b("evidence", "add", "T2", "--source", "results.json#tb", ok=True)
+        self.b("evidence", "add", "T3", "--expr", "100 * (T2 / T1 - 1)", ok=True)
+        self.judge()
+
+    def judge(self):
+        """Record a verdict for every test on the card, from the numbers of the evaluation."""
+        for t, v, e in (("S1", "pass", "E3"), ("K1", "pass", "E1,E2"), ("M1", "fail", "T3"), ("P1", "pass", "E3")):
+            self.b("verdict", t, v, "--evidence", e, ok=True)
+
+    def verify(self, result="confirmed", report="report.md", text="CONFIRMED: the numbers hold.\n"):
+        """Pack the request, write the verifier's report and record it."""
+        self.b("verify", "pack", ok=True)
+        (self.dir / report).write_text(text)
+        self.b("verify", "record", "--by", "v", "--result", result, "--independent", "--report", report, ok=True)
 
     @property
     def state(self):

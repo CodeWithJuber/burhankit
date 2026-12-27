@@ -13,12 +13,14 @@ Each module below holds one part of the work and registers its own commands.
 from __future__ import annotations
 
 import argparse
+import difflib
 import json
+import re
 import sys
 from pathlib import Path
 
 from . import __version__, gates, hooks, integrity, ledger, lens, sealed, stats, status
-from .core import STATE_DIR, TEMPLATES, TYPES, Run, die, now
+from .core import RULES_HEADING, STATE_DIR, TEMPLATES, TYPES, Run, die, now
 
 MODULES = (status, gates, lens, sealed, integrity, ledger, stats, hooks)
 TYPE_HINTS = {
@@ -37,7 +39,7 @@ def cmd_init(args):
     if (sd / "state.json").exists():
         die("a run already exists in %s" % root)
     sd.mkdir(exist_ok=True)
-    state = {"version": __version__, "created": now(), "type": args.type, "mode": args.mode,
+    state = {"version": __version__, "schema": 2, "created": now(), "type": args.type, "mode": args.mode,
              "lens": args.lens, "gates": {}, "loops": 0, "sealed": {}, "assumptions": [],
              "deviations": [], "sources": [], "evals": [], "verdicts": {}}
     (sd / "state.json").write_text(json.dumps(state, indent=1, sort_keys=True) + "\n")
@@ -48,16 +50,24 @@ def cmd_init(args):
              "claim.md": (TEMPLATES / "claim.md").read_text(), "evidence.json": "{}\n"}
     if args.lens != "none":
         files["lens.md"] = (TEMPLATES / ("lens_%s.md" % args.lens)).read_text()
-    rules = (TEMPLATES / "AGENTS.md").read_text()
-    files["AGENTS.burhan.md" if (root / "AGENTS.md").exists() else "AGENTS.md"] = rules
+    project = root / "AGENTS.md"
+    has_own = project.exists() and RULES_HEADING not in project.read_text(errors="replace")
+    files["AGENTS.burhan.md" if has_own else "AGENTS.md"] = (TEMPLATES / "AGENTS.md").read_text()
     for name, content in files.items():
         if not (root / name).exists():
             (root / name).write_text(content)
             made.append(name)
+    if has_own and "AGENTS.burhan.md" not in project.read_text(errors="replace"):
+        with open(project, "a") as f:
+            f.write("\nThis folder holds a Burhan research run. Its rules are in AGENTS.burhan.md: read them first.\n")
+        made.append("a line in AGENTS.md that points to AGENTS.burhan.md")
     run = Run(root)
     run.log("init", type=args.type, mode=args.mode, lens=args.lens)
     print("Run started in %s" % root)
     print("Created: " + ", ".join(made))
+    if args.lens == "quranic":
+        print("The Quranic lens is on: each state opens with a question and a passage. To run without it, start with: "
+              "burhan init --lens none")
     print("Next: fill card.md, log searches in novelty.md, then: burhan gate g1 --verdict ...")
 
 
@@ -71,8 +81,37 @@ def register(sub):
     p.set_defaults(fn=cmd_init)
 
 
+def closest(word, known):
+    near = difflib.get_close_matches(word, known, n=1, cutoff=0.5)
+    return ". Did you mean '%s'?" % near[0] if near else ""
+
+
+class Parser(argparse.ArgumentParser):
+    """Errors in one line, with the closest thing that does exist."""
+
+    def error(self, message):
+        m = re.match(r"argument (.*?): invalid choice: '(.*?)' \(choose from (.*)\)$", message)
+        if m:
+            known = [w.strip(" '") for w in m.group(3).split(",")]
+            message = "'%s' is not a known %s%s (one of: %s)" % (m.group(2), m.group(1), closest(m.group(2), known), ", ".join(known))
+        die("%s\n        see: %s --help" % (message, self.prog), 2)
+
+
+def join_negative_values(argv, parser):
+    """argparse reads `--a -1,2` as two options. Join a value that starts with a minus sign to its option."""
+    out, takes_value = [], {o for a in parser._actions if a.option_strings and a.nargs is None for o in a.option_strings}
+    for i, word in enumerate(argv):
+        if word == "--":
+            return out + argv[i:]
+        if out and out[-1] in takes_value and re.match(r"-[^-]", word) and word not in parser._option_string_actions:
+            out[-1] += "=" + word
+        else:
+            out.append(word)
+    return out
+
+
 def main(argv=None):
-    ap = argparse.ArgumentParser(prog="burhan", description="A research kit that will not claim what it has not proved.")
+    ap = Parser(prog="burhan", description="A research kit that will not claim what it has not proved.")
     ap.add_argument("--version", action="version", version="burhan " + __version__)
     sub = ap.add_subparsers(dest="command")
     register(sub)
@@ -83,14 +122,16 @@ def main(argv=None):
         sp.add_argument("--dir", help=argparse.SUPPRESS) if sp.prog.split()[-1] != "init" else None
 
     argv = list(sys.argv[1:] if argv is None else argv)
-    # an expression may start with a minus sign; argparse would read it as a flag
-    for i, a in enumerate(argv[:-1]):
-        if a == "--":
-            break
-        if a == "--expr" and argv[i + 1].startswith("-"):
-            argv[i:i + 2] = ["--expr=" + argv[i + 1]]
-            break
-    args = ap.parse_args(argv)
+    if argv and not argv[0].startswith("-"):
+        if argv[0] not in sub.choices:
+            die("'%s' is not a command%s (see: burhan --help)" % (argv[0], closest(argv[0], sub.choices)), 2)
+        argv = argv[:1] + join_negative_values(argv[1:], sub.choices[argv[0]])
+    args, extra = ap.parse_known_args(argv)
+    if extra:
+        cmd = sub.choices.get(args.command, ap)
+        known = [o for o in cmd._option_string_actions if o.startswith("--")]
+        die("%s does not take '%s'%s\n        see: %s --help"
+            % (cmd.prog, extra[0], closest(extra[0].split("=")[0], known) if extra[0].startswith("-") else "", cmd.prog), 2)
     if not args.command:
         ap.print_help()
         return 0
@@ -103,6 +144,10 @@ def main(argv=None):
             sys.stdout.close()
         except Exception:
             pass
+    except KeyboardInterrupt:
+        die("stopped", 130)
+    except OSError as e:
+        die("%s%s" % (e.strerror or e, ": %s" % e.filename if e.filename else ""))
     return 0
 
 
