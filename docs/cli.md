@@ -31,6 +31,9 @@
 | `burhan verify record --by NAME --result confirmed\|partly\|refuted [--independent]` | Record the verifier's outcome |
 | `burhan stats compare --a 1,2,3 --b 2,3,4 [--paired] [--out FILE]` | Mean difference, bootstrap interval, permutation p, spread |
 | `burhan stats holm --p 0.01,0.04` | Holm-adjusted p-values |
+| `burhan review request GATE [--note "..."]` | Ask a person to decide. GATE is `g1`, `g2`, `g3`, `pivot`, `park`, `returns`, `claim`, `human_explained`, `peer_reviewed` or `accepted`. `burhan check` fails until the decision is made |
+| `burhan review approve GATE` / `reject GATE` | The decision. It needs a person at a terminal, a name, a reason of at least five words, and a code shown on the screen. It goes stale when its subject changes |
+| `burhan review list` | Every decision, and what is still waiting |
 
 ## The ledger
 
