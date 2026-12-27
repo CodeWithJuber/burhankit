@@ -15,8 +15,9 @@
 | `burhan source add URL` | Log a source you opened |
 | `burhan lens STATE --passage P --source "translation; tafsir" --action "..."` or `--skip REASON` | Record the lens line for a state. `--passage` takes `S:V`, `S:V-V` or a hadith collection and number; a verse that does not exist is refused. `--skip` takes a full sentence. `burhan lens stuck --at STATE ...` records a stuck point, which cannot be skipped. Turns the Quranic lens on if the run has none |
 | `burhan adjust --at STATE --change "..." --step +10\|+20\|-10\|half\|jump [--before G] [--after G] [--why "..."]` | Record one small change to the approach, at any state; say in `--change` what changed. The number is a label for its size (10 is also written as 36°). A `jump` makes a stuck lens line required |
-| `burhan seal FILE...` | Seal held-out data until the frozen evaluation. Records how long each file existed before sealing |
-| `burhan dry -- COMMAND` | Rehearse the evaluation on development data. Sealed files are moved out of reach while it runs |
+| `burhan seal FILE... [--reason TEXT]` | Move held-out data into the vault until the frozen evaluation. Records how long each file existed before sealing. After the freeze, new or changed data needs `--reason` and is a deviation. After an evaluation nothing can be sealed |
+| `burhan unseal --restore FILE` | After an evaluation only: bring back the sealed copy of a file that a script changed or deleted. The file that was there is kept as `FILE.replaced` |
+| `burhan dry -- COMMAND` | Rehearse the evaluation on development data. Sealed files are out of reach while it runs. It may differ from the evaluation command on the card only in data arguments: which file it reads or writes, or which split |
 | `burhan freeze [--no-sealed REASON] [--no-dry REASON]` | Lock the card and the files it lists under "Frozen files". Full and validation runs need a clean rehearsal of those files as they stand |
 | `burhan eval [--reason "..."] -- COMMAND` | Run the frozen evaluation. A second run needs a reason and becomes a deviation |
 | `burhan amend FILE --reason "..."` | Unlock a frozen file and log deviation `D1`, `D2` ... |
@@ -31,6 +32,29 @@
 | `burhan verify record --by NAME --result confirmed\|partly\|refuted [--independent]` | Record the verifier's outcome |
 | `burhan stats compare --a 1,2,3 --b 2,3,4 [--paired] [--out FILE]` | Mean difference, bootstrap interval, permutation p, spread |
 | `burhan stats holm --p 0.01,0.04` | Holm-adjusted p-values |
+
+## Sealed data
+
+`burhan seal data/test.csv` stores a compressed copy in `.burhan/vault/`, reads it back, compares its
+hash, and only then removes the original. A note, `data/test.csv.sealed`, stays in its place and says
+what it is. `cat data/*`, `grep -r` or a listing of the folder now find no readable copy.
+
+`burhan eval` puts the file back just before the frozen evaluation runs. It stays there, because the
+data is then open. The vault copy is kept, so a script that overwrites the file cannot lose it:
+`burhan unseal --restore data/test.csv` brings it back.
+
+What this does and does not do:
+
+- It stops accidents and shortcuts. It is not a lock: an agent or a person with a shell can still
+  unpack the vault. The agent hooks refuse commands that name it, and no hook sees everything.
+- It removes one file. Copies elsewhere, other names of the same file (hard links) and versions in git
+  history stay as they are.
+- The vault has its own `.gitignore`, so sealed data does not reach a repository through it. Keep your
+  own backup of data you cannot get again.
+- To stop a run and take the data back without an evaluation, a person can unpack the copy with
+  `gzip -dc .burhan/vault/HASH.gz > FILE`. The hash is in the note.
+
+Runs from before version 0.2 keep their sealed files in place, as before.
 
 ## The ledger
 
