@@ -1,6 +1,7 @@
 """Shared fixtures: a small run (card, sealed data, evaluation script) and the commands that drive it."""
 import json
 import shlex
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -90,6 +91,7 @@ none
 
 class RunCase(unittest.TestCase):
     """Base class. It holds no tests of its own, so any test file may import it."""
+    judged = {}     # finished runs to copy, one per schema a test class is pinned to
 
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -140,6 +142,11 @@ class RunCase(unittest.TestCase):
         self.b("gate", "g2", "--scores", "1,2,1,2,2", "--by", "critic", ok=True)
 
     def to_verdicts(self):
+        """A run with a verdict for every test. It is built once and then copied."""
+        kept = RunCase.judged.get(getattr(self, "schema", None))
+        if kept:
+            shutil.copytree(kept.name, self.dir, dirs_exist_ok=True)
+            return
         self.start()
         self.gates()
         self.b("seal", "heldout.json", ok=True)
@@ -153,6 +160,8 @@ class RunCase(unittest.TestCase):
         self.b("evidence", "add", "T2", "--source", "results.json#tb", ok=True)
         self.b("evidence", "add", "T3", "--expr", "100 * (T2 / T1 - 1)", ok=True)
         self.judge()
+        kept = RunCase.judged[getattr(self, "schema", None)] = tempfile.TemporaryDirectory()
+        shutil.copytree(self.dir, kept.name, dirs_exist_ok=True)
 
     def judge(self):
         """Record a verdict for every test on the card, from the numbers of the evaluation."""

@@ -167,8 +167,8 @@ def _evidence_problem(run, ledger, ids, rule_ids=()):
 
 def _basis(run, ids):
     """What a judgement rests on, as {name: hash}: the frozen tests and files, the latest evaluation,
-    and the ledger entries it cites with their values."""
-    fz, e = run.state["freeze"], last_eval(run)
+    and the ledger entries it cites with their values and source files."""
+    fz, e = run.state.get("freeze") or {"tests": {}, "files": {}}, last_eval(run)
     out = {"the frozen tests": digest(fz["tests"]),
            "the evaluation": digest([e["n"], e.get("status"), e.get("manifest_sha")] if e else None)}
     for f, meta in fz["files"].items():
@@ -184,8 +184,11 @@ def _basis(run, ids):
             value = resolve(run, ledger, key)
         except Exception as err:
             value = "unresolved: %s" % err
-        p = inside(run.root, entry["source"].partition("#")[0]) if entry and "source" in entry else None
-        out[key] = digest([entry, repr(value), sha256(p) if p and p.is_file() else None])
+        out[key] = digest([entry, repr(value)])
+        if entry and "source" in entry:
+            f = entry["source"].partition("#")[0]
+            p = inside(run.root, f)
+            out.setdefault(f, sha256(p) if p and p.is_file() else "missing")
     return out
 
 
@@ -917,7 +920,7 @@ def cmd_failures(args):
         die("claim.md has no section 'What failed'")
     kit = failure_lines(run)
     old = [l for l in m.group(1).splitlines() if not re.match(r"^\s*([-*]\s+)?([SKMP]\d+: FAIL\. .*|nothing failed\.?|none\.?)\s*$", l, re.I)]
-    body = "\n\n".join(kit or ["Nothing failed."]) + "\n\n" + re.sub(r"\A\s+|\s+\Z", "", "\n".join(old)) 
+    body = "\n\n".join(kit or ["Nothing failed."]) + "\n\n" + re.sub(r"\A\s+|\s+\Z", "", "\n".join(old))
     p.write_text(text[:m.start(1)] + body.rstrip() + "\n\n" + text[m.end(1):])
     print("What failed: " + ("; ".join(kit) if kit else "nothing"))
     missing = sorted(set((run.state.get("freeze") or {}).get("tests", {})) - set(run.state.get("verdicts", {})))
