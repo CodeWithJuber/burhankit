@@ -65,6 +65,23 @@ def _release_sealed(run):
     return problems
 
 
+def problems(run):
+    """What is wrong with the sealed data now, one line each."""
+    out = []
+    for f, sha in run.state.get("sealed", {}).items():
+        p = run.root / f
+        if not p.is_file():
+            out.append("sealed file is missing: %s" % f)
+        elif sha256(p) != sha:
+            out.append("sealed file changed since it was sealed: %s" % f)
+    return out
+
+
+def restore(run):
+    """Put sealed files where the evaluation expects them. Returns the problems found."""
+    return []
+
+
 def cmd_seal(args):
     run = get_run(args)
     if run.state.get("evals"):

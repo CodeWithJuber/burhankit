@@ -9,6 +9,7 @@ import sys
 import time
 from pathlib import Path
 
+from . import sealed
 from .core import (STATE_DIR, STATUS_LADDER, TYPES, _frozen_shas, _manifest, card_tests, claim_status,
                    die, frozen_list, get_run, now, sections, sha256, strip_comments)
 from .ledger import PH_RE, fmt, load_ledger, resolve, typed_numbers
@@ -45,12 +46,7 @@ def run_checks(run, strict_numbers=False):
         for tid in fz["tests"]:
             if tid not in verdicts:
                 E.append("no verdict recorded for test %s (burhan verdict %s pass|fail)" % (tid, tid))
-    for f, sha in st.get("sealed", {}).items():
-        p = root / f
-        if not p.is_file():
-            E.append("sealed file is missing: %s" % f)
-        elif sha256(p) != sha:
-            E.append("sealed file changed since it was sealed: %s" % f)
+    E.extend(sealed.problems(run))
 
     cp = root / "claim.md"
     if not cp.is_file():
@@ -221,9 +217,9 @@ def cmd_eval(args):
     changed = _accept_unlocked(run)
     if changed:
         die("frozen file changed since freeze: %s. Log it first: burhan amend FILE --reason '...'" % ", ".join(changed))
-    for f, sha in st.get("sealed", {}).items():
-        if not (run.root / f).is_file() or sha256(run.root / f) != sha:
-            die("sealed file is missing or changed: %s" % f)
+    bad = sealed.restore(run) or sealed.problems(run)
+    if bad:
+        die(bad[0])
     frozen = [f for f in st["freeze"]["files"] if f != "card.md"]
     joined = " ".join(cmd)
     if not any(f in joined or Path(f).name in joined for f in frozen):

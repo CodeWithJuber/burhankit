@@ -141,6 +141,11 @@ class Run:
             return None
 
     @property
+    def legacy(self):
+        """A run started before schema 2. It still opens, but its record is too thin to rise above 'claimed'."""
+        return self.state.get("schema", 1) < 2
+
+    @property
     def pilot(self):
         return self.state.get("mode") == "pilot"
 
