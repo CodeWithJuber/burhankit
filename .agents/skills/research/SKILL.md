@@ -10,6 +10,9 @@ far the evidence goes. A failed honest attempt is a good output. A confident wro
 worst output.
 
 The tool is `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/burhan"`, written below as `burhan`.
+If that path still shows a variable, you are not in Claude Code. Then use
+`python3 FOLDER/scripts/burhan`, where FOLDER is the nearest folder above this file that holds
+`scripts/burhan`. If there is none, use the installed `burhan` command.
 Run `burhan status` whenever you are unsure what comes next.
 
 ## Rules you never break

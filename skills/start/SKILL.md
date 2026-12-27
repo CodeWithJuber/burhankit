@@ -1,12 +1,14 @@
 ---
 name: start
 description: Start a Burhan research run in the current folder. Asks for the problem, budget and intention, creates the run files and drafts the problem card.
-argument-hint: "[the research question]"
 ---
 
 # Start a research run
 
 The tool is `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/burhan"`, written below as `burhan`.
+If that path still shows a variable, you are not in Claude Code. Then use
+`python3 FOLDER/scripts/burhan`, where FOLDER is the nearest folder above this file that holds
+`scripts/burhan`. If there is none, use the installed `burhan` command.
 
 1. Ask the person for three things if they were not given: the problem in their own words, the
    budget (time and compute), and the intention (why this problem). Do not invent the intention.

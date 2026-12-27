@@ -1,12 +1,14 @@
 ---
 name: gate
 description: Run a Burhan gate. G1 asks whether the question is new, G2 whether it is worth a top-tier result, G3 whether the finished work may be claimed.
-argument-hint: "[g1 | g2 | g3]"
 ---
 
 # Gates
 
 The tool is `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/burhan"`, written below as `burhan`.
+If that path still shows a variable, you are not in Claude Code. Then use
+`python3 FOLDER/scripts/burhan`, where FOLDER is the nearest folder above this file that holds
+`scripts/burhan`. If there is none, use the installed `burhan` command.
 
 ## G1, novelty: unknown, or only unknown to me?
 

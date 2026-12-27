@@ -135,6 +135,13 @@ class HookBypass(RunCase):
                         tool_input={"command": "cat %s/heldout.json" % self.dir.name}).stdout
         self.assertIn('"deny"', out)
 
+    def test_a_host_that_names_the_file_path_is_guarded_too(self):
+        self.dry()
+        self.b("freeze", ok=True)
+        for tool, name in (("Read", "heldout.json"), ("Write", "heldout.json"), ("Edit", "evaluate.py"), ("Write", ".burhan/state.json")):
+            self.assertTrue(self.denied(tool, path=str(self.dir / name)), (tool, name))
+        self.assertFalse(self.denied("Read", path=str(self.dir / "evaluate.py")))
+
     def test_a_folder_nobody_may_read_does_not_stop_the_check(self):
         with tempfile.TemporaryDirectory() as parent:
             run, locked = Path(parent) / "run", Path(parent) / "locked"

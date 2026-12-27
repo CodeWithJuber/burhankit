@@ -6,6 +6,9 @@ description: Freeze the Burhan problem card, seal held-out data, run the frozen 
 # Test
 
 The tool is `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/burhan"`, written below as `burhan`.
+If that path still shows a variable, you are not in Claude Code. Then use
+`python3 FOLDER/scripts/burhan`, where FOLDER is the nearest folder above this file that holds
+`scripts/burhan`. If there is none, use the installed `burhan` command.
 
 1. Before designing anything, probe the instrument: how does the world, the data or the
    baseline actually behave? Write what it showed on the card. A method built for an assumed

@@ -93,7 +93,7 @@ def _refusal(run, cwd, tool, ti):
             if not opened and guard.search_reads(ti, cwd, run.root / rel):
                 return sealed_msg % rel + broad_msg
         return None
-    path = ti.get("file_path") or ti.get("notebook_path") or ""
+    path = ti.get("file_path") or ti.get("notebook_path") or ti.get("path") or ""
     rel = run.rel(cwd / os.path.expanduser(path)) if path else None
     if not rel:
         return None

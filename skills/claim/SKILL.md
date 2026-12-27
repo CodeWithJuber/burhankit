@@ -6,6 +6,9 @@ description: Write the Burhan claim from the evidence ledger, with failures firs
 # Claim
 
 The tool is `python3 "${CLAUDE_PLUGIN_ROOT}/scripts/burhan"`, written below as `burhan`.
+If that path still shows a variable, you are not in Claude Code. Then use
+`python3 FOLDER/scripts/burhan`, where FOLDER is the nearest folder above this file that holds
+`scripts/burhan`. If there is none, use the installed `burhan` command.
 
 1. `burhan evidence show` and confirm every number you want to state is in the ledger.
 2. Write `claim.md`:
