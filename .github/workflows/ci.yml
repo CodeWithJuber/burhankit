@@ -1,8 +1,17 @@
 name: ci
+
 on:
   push:
     branches: [main]
   pull_request:
+  workflow_call:
+    outputs:
+      checksums:
+        description: SHA256SUMS of the package these checks built
+        value: ${{ jobs.package.outputs.checksums }}
+
+permissions:
+  contents: read
 
 jobs:
   test:
@@ -10,10 +19,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        python: ["3.11", "3.13"]
+        python: ["3.11", "3.12", "3.13", "3.14"]
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: ${{ matrix.python }}
       - name: Unit and end-to-end tests
@@ -21,3 +32,114 @@ jobs:
       - name: The worked example passes its own checks
         run: python ../../scripts/burhan check
         working-directory: examples/median-of-means
+
+  # For information only: nobody has run the kit on these systems yet, so a failure here does not
+  # fail the build. Remove continue-on-error once a system passes.
+  other-systems:
+    runs-on: ${{ matrix.os }}
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - name: Unit and end-to-end tests
+        run: python -m unittest discover -s tests -v
+
+  # The kit has no dependency. This job compares its statistics with an independent library.
+  statistics:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - run: "pip install --only-binary :all: numpy==2.5.5 scipy==1.18.1"
+      - name: Run the tests, and expect none to be skipped for want of scipy
+        shell: bash # with pipefail, so that tee does not hide a failure
+        run: |
+          python -m unittest discover -s tests -v 2>&1 | tee "$RUNNER_TEMP/tests.log"
+          ! grep -i "skipped.*scipy" "$RUNNER_TEMP/tests.log"
+
+  official:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Fetch the pinned Agent Skills reference library
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: agentskills/agentskills
+          ref: 83021e2be457a9b6679148719c1f6074f0ad975e
+          path: agentskills
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - run: "pip install --require-hashes --only-binary :all: -r .github/workflows/requirements.txt"
+      - run: ruff check --select F,E9 src tests scripts
+      - name: Validate the manifests against their official schemas
+        run: python scripts/build.py schema
+      - name: Validate every skill, and its copy, with skills-ref
+        env:
+          PYTHONPATH: agentskills/skills-ref/src
+        run: |
+          failed=0
+          for skill in skills/*/ .agents/skills/*/; do
+            python -m skills_ref.cli validate "$skill" || failed=1
+          done
+          exit "$failed"
+
+  package:
+    runs-on: ubuntu-latest
+    outputs:
+      checksums: ${{ steps.zip.outputs.checksums }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.11"
+      - run: python scripts/build.py check
+      - name: Generate again and expect no change
+        run: |
+          python scripts/build.py generate
+          git status --porcelain
+          test -z "$(git status --porcelain)"
+      - name: Build the plugin here and in a clean clone, then compare
+        id: zip
+        run: |
+          python scripts/build.py zip
+          (umask 077 && git clone --quiet . "$RUNNER_TEMP/clone")
+          python "$RUNNER_TEMP/clone/scripts/build.py" zip
+          diff --recursive dist "$RUNNER_TEMP/clone/dist"
+          (cd dist && sha256sum --check SHA256SUMS)
+          {
+            echo 'checksums<<END'
+            cat dist/SHA256SUMS
+            echo END
+          } >> "$GITHUB_OUTPUT"
+          {
+            echo '```'
+            cat dist/SHA256SUMS dist/provenance.json
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Install with pip and use the command from another folder
+        run: |
+          python -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install .
+          mkdir "$RUNNER_TEMP/run"
+          cd "$RUNNER_TEMP/run"
+          "$RUNNER_TEMP/venv/bin/burhan" --version
+          "$RUNNER_TEMP/venv/bin/burhan" init
+          "$RUNNER_TEMP/venv/bin/burhan" status
