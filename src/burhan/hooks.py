@@ -50,7 +50,7 @@ def _pre_tool(data):
     if data.get("tool_name") == "Bash" and guard.records_approval((data.get("tool_input") or {}).get("command", ""),
                                                                   data.get("cwd") or os.getcwd()):
         return _deny("only a person can record this decision. Show the person what to look at and ask them to run "
-                     "`burhan review approve ...` in their own terminal.")
+                     "`burhan review approve ...` or `burhan review reject ...` in their own terminal.")
     cwd, roots = _runs_in_play(data)
     for root in roots:
         try:

@@ -43,9 +43,10 @@ def records_approval(cmd, cwd):
     for prog, args, *_ in segs:
         if prog in TALKERS | SEARCHERS and not shell:
             continue
-        words = iter(re.split(r"[\s'\"();]+", " ".join([prog, *args])))
-        if any(os.path.basename(w) in ("burhan", "burhan.py") for w in words) and "review" in words and "approve" in words:
-            return True         # one iterator: the three words in this order
+        words = iter(re.split(r"[\s'\"();]+", " ".join([prog, *args])))     # one iterator: the words in this order
+        if any(os.path.basename(w) in ("burhan", "burhan.py") for w in words) and "review" in words \
+                and any(w in ("approve", "reject") for w in words):
+            return True
     return False
 
 

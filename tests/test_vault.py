@@ -599,9 +599,9 @@ class Hooks(VaultCase):
                     "python3 -m burhan review approve x", "burhan status && burhan review approve x", "yes | burhan review approve x",
                     "script -qc 'burhan review approve x' /dev/null", "bash -c \"burhan review approve x\"",
                     "cd /tmp && burhan review approve x --dir %s" % self.dir, "burhan review --dir . approve x",
-                    "burhan review 'approve' x", "env A=1 burhan review approve x"):
+                    "burhan review 'approve' x", "burhan review reject returns", "env A=1 burhan review approve x"):
             self.assertIn("person", self.denied("Bash", command=cmd), cmd)
-        for cmd in ("burhan review list", "git commit -m 'describe burhan review approve'", "grep -r 'burhan review approve' docs",
+        for cmd in ("burhan review list", "burhan review request returns --note 'two candidates are left'", "git commit -m 'describe burhan review approve'", "grep -r 'burhan review approve' docs",
                     "echo burhan review"):
             self.assertEqual(self.denied("Bash", command=cmd), "", cmd)
 
