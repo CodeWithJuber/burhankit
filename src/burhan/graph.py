@@ -1,17 +1,174 @@
 """Hypotheses: what tests each one, how it stands, and whether it is already recorded."""
 from __future__ import annotations
 
+import ast
+import json
 import math
+import os
 import re
+import sys
 import unicodedata
 from collections import Counter
 from difflib import SequenceMatcher
+from pathlib import Path
+
+from . import integrity     # it imports this module too, so its names are looked up when they are used
+from .core import card_tests, claim_status, die, get_run, now, sections, strip_comments
+from .ledger import fmt, load_ledger, resolve
+
+# Links a person records: relation -> what it goes from and to. The rest the run already holds.
+LINKS = {"tests": ("test", "hypothesis"), "assumes": ("hypothesis", "assumption"), "informs": ("source", "hypothesis"),
+         "refines": ("hypothesis", "hypothesis"), "replaces": ("hypothesis", "hypothesis"),
+         "competes_with": ("hypothesis", "hypothesis")}
+DERIVED = {"measures": ("evidence", "test", "burhan verdict ID --evidence E1"),
+           "computed_from": ("evidence", "evidence", "burhan evidence add ID --expr '...'"),
+           "rests_on": ("claim", "test", "[tests: S1] in claim.md")}
+NO_CIRCLE = ("refines", "replaces", "assumes", "computed_from")
+
+
+# ---- what the run holds ----
+
+def _nodes(run, ledger):
+    """{kind: {id: text}}. An id is unique only within its kind: a ledger id may also be called S1."""
+    st, card = run.state, run.root / "card.md"
+    if st.get("freeze"):
+        tests = st["freeze"]["tests"]
+    else:       # before the freeze a test may be linked as the card has it now
+        tests = {t: x for t, x in card_tests(card.read_text()).items() if "TODO" not in x} if card.is_file() else {}
+    return {"hypothesis": {h["id"]: h["text"] for h in st.get("hypotheses", [])}, "test": tests,
+            "evidence": {k: str(e.get("source") or e.get("expr") or e.get("const")) for k, e in ledger.items()},
+            "assumption": {a["id"]: a["text"] for a in st.get("assumptions", [])},
+            "source": {u: u for u in st.get("sources", [])},
+            "claim": {"claim": "Status: %s" % claim_status(integrity._claim_text(run))}}
+
+
+def _recorded(run, relation=None):
+    return [l for l in run.state.get("links", []) if not l.get("removed") and relation in (None, l["relation"])]
+
+
+def _ledger(run):
+    """The ledger, or an empty one when it cannot be read: burhan check says so."""
+    try:
+        return {k: e for k, e in load_ledger(run).items() if isinstance(e, dict)}
+    except (ValueError, AttributeError):
+        return {}
+
+
+def _claim(run):
+    """The text under Claim and Measured, and the tests it rests on."""
+    secs = sections(strip_comments(integrity._claim_text(run)))
+    text = "\n\n".join(secs.get(name, "") for name in ("Claim", "Measured"))
+    return text, list(dict.fromkeys(t for m in integrity.LINK_RE.findall(text) for t in re.split(r"[,\s]+", m) if t))
+
+
+def _derived(run, ledger):
+    """The links nobody has to record, read from the verdicts, the ledger and the claim."""
+    out = [(e, "measures", t) for t, v in run.state.get("verdicts", {}).items() for e in v.get("evidence", [])]
+    for key, entry in ledger.items():
+        try:
+            tree = ast.parse(str(entry.get("expr") or "0"), mode="eval")
+        except (SyntaxError, ValueError):
+            continue
+        out += [(key, "computed_from", n) for n in sorted({n.id for n in ast.walk(tree) if isinstance(n, ast.Name)} & ledger.keys())]
+    return [{"from": a, "relation": r, "to": b} for a, r, b in out + [("claim", "rests_on", t) for t in _claim(run)[1]]]
+
+
+def _circle(pairs):
+    """The names that stand in a circle of links, or between two circles."""
+    pairs = set(pairs)
+    while True:
+        starts, ends = {a for a, _ in pairs}, {b for _, b in pairs}
+        kept = {(a, b) for a, b in pairs if b in starts and a in ends}
+        if kept == pairs:
+            return sorted(starts)
+        pairs = kept
+
+
+# ---- how a hypothesis stands ----
+
+def standings(run):
+    """{hypothesis: (standing, why)}, worked out from the verdicts each time and never stored.
+
+    refuted    a kill test fired
+    stale      a verdict it needs is out of date
+    open       a test has no verdict yet, or nothing that was judged could speak for it
+    mixed      every test is judged, no kill test fired, and another test failed
+    supported  every test passed, and one of them was a success test or a prediction
+
+    A kill test that did not fire and a must-not-move test that held leave a hypothesis alive. They are
+    not evidence for it. Nor is a test that was linked when its result could already be known: it may
+    count against the hypothesis, not for it."""
+    verdicts, stale, out = run.state.get("verdicts", {}), integrity.stale_verdicts(run), {}
+    for h in run.state.get("hypotheses", []):
+        links = {l["from"]: l for l in _recorded(run, "tests") if l["to"] == h["id"]}
+        came_out = {t: verdicts.get(t, {}).get("result") for t in sorted(links)}
+        failed = [t for t in came_out if came_out[t] == "fail"]
+        fired = [t for t in failed if t.startswith("K") and t not in stale]
+        waiting = [t for t in came_out if not came_out[t]]
+        speaks = [t for t in came_out if t[0] in "SP"]
+        early = [t for t in speaks if not links[t].get("after_result")]
+        if fired:
+            how = "refuted", "%s fired" % ", ".join(fired)
+        elif stale.keys() & links.keys():
+            how = "stale", "the verdict is out of date for %s" % ", ".join(sorted(stale.keys() & links.keys()))
+        elif not links:
+            how = "open", "no test is linked to it"
+        elif waiting:
+            how = "open", "there is no verdict yet for %s" % ", ".join(waiting)
+        elif failed:
+            how = "mixed", "%s failed, and no kill test fired" % ", ".join(failed)
+        elif early:
+            how = "supported", "%s passed" % ", ".join(early)
+        elif speaks:
+            how = "open", "a result that could already be known cannot support it (%s)" % ", ".join(speaks)
+        else:
+            how = "open", "a kill or must-not-move test can count against it, not for it (%s)" % ", ".join(came_out)
+        out[h["id"]] = how
+    return out
+
+
+def problems(run):
+    """What is wrong between the hypotheses, their tests and the claim, one line each. A run that
+    records no hypothesis has none."""
+    hyps = {h["id"]: h for h in run.state.get("hypotheses", [])}
+    if not hyps:
+        return []
+    ledger, out = _ledger(run), []
+    nodes, how, tested = _nodes(run, ledger), standings(run), _recorded(run, "tests")
+    for l in _recorded(run):
+        for end, kind in zip(("from", "to"), LINKS[l["relation"]]):
+            if l[end] not in nodes[kind]:
+                link = "%s %s %s" % (l["from"], l["relation"], l["to"])
+                out.append("the link '%s' points to %s, which is no longer there (burhan link %s --remove --reason '...')"
+                           % (link, l[end], link))
+    for relation in NO_CIRCLE:
+        circle = _circle((l["from"], l["to"]) for l in _recorded(run) + _derived(run, ledger) if l["relation"] == relation)
+        if circle:
+            out.append("'%s' goes round in a circle: %s" % (relation, ", ".join(circle)))
+    if run.state.get("freeze"):
+        loose = sorted(nodes["test"].keys() - {l["from"] for l in tested})
+        if loose:
+            out.append("no hypothesis is linked to %s, so nothing shows what a result there speaks for or against "
+                       "(burhan link %s tests H1)" % (", ".join(loose), loose[0]))
+    text, used = _claim(run)
+    for t in used:
+        links = [l for l in tested if l["from"] == t and l["to"] in hyps]
+        gone = [l["to"] for l in links if hyps[l["to"]].get("retired") or how[l["to"]][0] == "refuted"]
+        if gone and not any(l["to"] not in gone and not l.get("after_result") for l in links):
+            h = gone[0]
+            out.append("the claim rests on %s, a test of %s, which %s" % (t, h, "is refuted: " + how[h][1] if how[h][0] == "refuted"
+                                                                          else "was retired: " + hyps[h]["retired"]["reason"]))
+    for h in hyps:
+        if re.search(r"\b%s\b" % h, text) and not any(l["to"] == h for l in tested):
+            out.append("the claim names %s, which has no test" % h)
+    return out
 
 
 # ---- is this hypothesis already recorded? ----
 
 CLOSE = 0.65        # share of words in common that makes two hypotheses close; tests/test_graph.py holds the pairs
 CLOSE_MODEL = 0.55  # the same for the cosine of two model2vec embeddings
+WORTH_A_LOOK = 0.4  # below CLOSE, and still enough to show the nearest one: a rewording shares few words
 MODEL_VAR = "BURHAN_MODEL2VEC"
 # Words that point up or down. Verbs are matched by their stem, comparatives as written: "lower" points
 # down, while "low" is a plain word.
@@ -113,7 +270,7 @@ class Reading:
                     flip = self._point(flip * (_COMPARE.get(low) or _SIGN[stem]))
             elif low == "than":
                 self.order.append("than")
-            elif word[1:] != word[1:].lower() or re.search(r"\d", word):        # GSM8K, BERT, LLMs
+            elif word[1:] != word[1:].lower() or re.search(r"\d", word):        # GSM8K, mRNA, DNAs
                 self._word(low[:-1] if re.search(r"[A-Z\d]s$", word) else low, word, name=True)
             elif low in _AMOUNT and (raw[i + 1:i + 2] == ["of"] or self.said and self.said[-1] == raw[i - 1]):
                 pass            # "the number of deer" and "deer numbers" are about deer
@@ -175,8 +332,9 @@ def compare(one, two, model=None):
         def said(numbers):
             return ", ".join(("%g %s" % n).strip() for n in sorted(numbers))
         return "differs in", how, "%s / %s" % (said(a.numbers - b.numbers), said(b.numbers - a.numbers))
-    if a.names - b.names and b.names - a.names:
-        return "differs in", how, "%s / %s" % (_named(a, a.names - b.names), _named(b, b.names - a.names))
+    only_a, only_b = a.names - words_b.keys(), b.names - words_a.keys()
+    if only_a and only_b:
+        return "differs in", how, "%s / %s" % (_named(a, only_a), _named(b, only_b))
     if a.words == b.words and len(a.signs) == len(b.signs):
         flipped = a.signs != b.signs
     else:
@@ -194,3 +352,231 @@ def compare(one, two, model=None):
         _, i, j, k, l = changes[0]
         return "differs in", how, "%s / %s" % (" ".join(a.said[i:j]), " ".join(b.said[k:l]))
     return "opposite" if flipped else "close", how, ""
+
+
+def _model():
+    """The likeness of two sentences by a model2vec model in a local folder, or None. Nothing is downloaded."""
+    folder = os.environ.get(MODEL_VAR)
+    if not folder:
+        return None
+    try:
+        if not Path(folder).is_dir():       # the library would take a name that is no folder as a model to fetch
+            raise OSError("it is not a folder")
+        os.environ["HF_HUB_OFFLINE"] = "1"
+        from model2vec import StaticModel
+        model = StaticModel.from_pretrained(Path(folder).resolve())
+    except Exception as e:      # not installed, or not a model
+        print("burhan: %s=%s cannot be used (%s). Comparing words only." % (MODEL_VAR, folder, e), file=sys.stderr)
+        return None
+
+    def likeness(one, two):
+        x, y = (v.astype(float) for v in model.encode([one, two]))
+        size = math.sqrt((x @ x) * (y @ y))
+        return float(x @ y / size) if size else 0.0
+    return likeness
+
+
+# ---- commands ----
+
+def cmd_hypothesis(args):
+    run = get_run(args)
+    hyps = run.state.setdefault("hypotheses", [])
+    text, reason, keep_both = (" ".join((x or "").split()) for x in (args.text, args.reason, args.keep_both))
+    if args.action == "retire":
+        h = next((h for h in hyps if h["id"] == text), None)
+        if not h:
+            die("no hypothesis with id %s (recorded: %s)" % (text or "''", ", ".join(h["id"] for h in hyps) or "none"))
+        if not reason:
+            die("retiring %s needs --reason '...'" % h["id"])
+        if h.get("retired"):
+            die("%s was already retired: %s" % (h["id"], h["retired"]["reason"]))
+        h["retired"] = {"time": now(), "reason": reason}
+        run.save()
+        run.log("hypothesis_retired", id=h["id"], reason=reason)
+        print("%s is retired. It stays on record with its tests." % h["id"])
+        return
+    if not text:
+        die("usage: burhan hypothesis add 'one statement a test could refute'")
+    model = _model() if hyps else None
+    found = sorted(((h, *compare(h["text"], text, model)) for h in hyps), key=lambda f: -f[2])
+    close = [f for f in found if f[1] == "close"]
+
+    def shown(h, likeness):
+        return "%s (%d%% alike%s): %s" % (h["id"], round(100 * likeness),
+                                          ", retired: " + h["retired"]["reason"] if h.get("retired") else "", h["text"])
+    if close and not keep_both:
+        die("this is close to\n  - %s\nUse the one that is there, or say why both are needed: --keep-both '...'"
+            % "\n  - ".join(shown(h, likeness) for h, _, likeness, _ in close))
+    new = {"id": "H%d" % (len(hyps) + 1), "text": text, "time": now()}
+    if keep_both:
+        new.update(keep_both=keep_both, close_to=[h["id"] for h, *_ in close])
+    hyps.append(new)
+    run.save()
+    run.log("hypothesis", **new)
+    print("%s recorded: %s" % (new["id"], text))
+    for h, relation, likeness, detail in found:
+        if relation in ("opposite", "differs in"):
+            print("  %s %s" % ("opposite of" if relation == "opposite" else "differs in %s from" % detail, shown(h, likeness)))
+    if found and found[0][1] == "other" and found[0][2] >= WORTH_A_LOOK:
+        print("  nearest: %s\n  The words do not show whether both say the same. Read it before you go on." % shown(found[0][0], found[0][2]))
+    print("Next: say which tests on the card test it: burhan link S1 tests %s" % new["id"])
+
+
+def cmd_link(args):
+    run = get_run(args)
+    st, a, relation, b = run.state, args.source, args.relation, args.target
+    if relation in DERIVED:
+        die("'%s' is read from the run and not typed: %s" % (relation, DERIVED[relation][2]))
+    if relation not in LINKS:
+        die("'%s' is not a link (one of: %s)" % (relation, ", ".join("%s %s %s" % (x, r, y) for r, (x, y) in LINKS.items())))
+    same = [(a, b), (b, a)] if relation == "competes_with" else [(a, b)]
+    old = next((l for l in _recorded(run, relation) if (l["from"], l["to"]) in same), None)
+    nodes = _nodes(run, {})
+    known = relation == "tests" and (bool(st.get("evals")) or a in st.get("verdicts", {}))      # its result may be known
+    if args.remove:
+        if not old:
+            die("there is no link '%s %s %s'" % (a, relation, b))
+        if not (args.reason or "").strip():
+            die("removing a link needs --reason '...'")
+        if known and a in nodes["test"]:
+            die("%s has been evaluated, so what it tests stays on record. Retire %s if it no longer stands" % (a, b))
+        old["removed"] = {"time": now(), "reason": args.reason}
+        run.save()
+        run.log("link_removed", **{k: old[k] for k in ("from", "relation", "to")}, reason=args.reason)
+        print("removed: %s %s %s" % (a, relation, b))
+        return
+    for name, kind in zip((a, b), LINKS[relation]):
+        if name not in nodes[kind]:
+            other = next((k for k in nodes if name in nodes[k]), None)
+            die("'%s' goes from a %s to a%s %s. %s" % (
+                relation, LINKS[relation][0], "n" if LINKS[relation][1][0] == "a" else "", LINKS[relation][1],
+                "%s is a%s %s" % (name, "n" if other[0] in "ae" else "", other) if other else
+                "There is no %s %s (one of: %s)" % (kind, name, ", ".join(nodes[kind]) or "none recorded")))
+    if old:
+        die("that link is already recorded")
+    if a == b:
+        die("%s cannot be linked to itself" % a)
+    if relation in NO_CIRCLE and _circle([(l["from"], l["to"]) for l in _recorded(run, relation)] + [(a, b)]):
+        die("'%s %s %s' would close a circle" % (a, relation, b))
+    if relation == "replaces" and not next(h for h in st["hypotheses"] if h["id"] == b).get("retired"):
+        die("%s still stands. Retire it first: burhan hypothesis retire %s --reason '...'" % (b, b))
+    link = {"from": a, "relation": relation, "to": b, "time": now()}
+    if known:
+        link["after_result"] = True
+    st.setdefault("links", []).append(link)
+    run.save()
+    run.log("link", **{k: link[k] for k in link if k != "time"})
+    print("linked: %s %s %s" % (a, relation, b))
+    if known:
+        print("The result of %s could already be known, so it can count against %s but not for it." % (a, b))
+
+
+def describe(run):
+    """The whole graph as plain data: nodes, links and problems."""
+    ledger, st, how = _ledger(run), run.state, standings(run)
+    more, stale = {("claim", "claim"): {}}, integrity.stale_verdicts(run)
+    for h in st.get("hypotheses", []):
+        more["hypothesis", h["id"]] = {"standing": how[h["id"]][0], "why": how[h["id"]][1],
+                                       "retired": h["retired"]["reason"] if h.get("retired") else None,
+                                       "keep_both": h.get("keep_both"), "close_to": h.get("close_to", [])}
+    for t, v in st.get("verdicts", {}).items():
+        more["test", t] = {"result": v["result"], "stale": t in stale}
+    for a in st.get("assumptions", []):
+        more["assumption", a["id"]] = {"status": a["status"]}
+    for key in ledger:
+        try:
+            more["evidence", key] = {"value": fmt(resolve(run, ledger, key))}
+        except Exception:       # burhan evidence show says why
+            more["evidence", key] = {"value": None}
+    ends = {**LINKS, **DERIVED}
+    links = [{**l, "derived": False} for l in _recorded(run)] + [{**l, "derived": True} for l in _derived(run, ledger)]
+    return {"nodes": [{"id": "%s:%s" % (kind, name), "kind": kind, "name": name, "text": text, **more.get((kind, name), {})}
+                      for kind, named in _nodes(run, ledger).items() for name, text in named.items()],
+            "links": [{**l, "from": "%s:%s" % (ends[l["relation"]][0], l["from"]), "to": "%s:%s" % (ends[l["relation"]][1], l["to"])}
+                      for l in links],
+            "problems": problems(run)}
+
+
+def _label(node):
+    """What a node shows, on one line and with every character that means something to Mermaid as a code."""
+    state = [str(node[k]) for k in ("standing", "result", "status", "value") if node.get(k) is not None]
+    state += [w for w in ("retired", "stale") if node.get(w)]
+    head = "" if node["kind"] in ("claim", "source") else " ".join([node["name"], ", ".join(state)]).strip() + ": "
+    words = " ".join((head + node["text"]).split())
+    words = words if len(words) <= 100 else words[:97] + "..."
+    return re.sub(r"[^\w .,:/()=+'-]", lambda m: "#%d;" % ord(m.group()), words)
+
+
+def mermaid(graph):
+    """The graph as Mermaid text. Nodes are numbered: a ledger id may be any word, `end` too."""
+    linked = {l[end] for l in graph["links"] for end in ("from", "to")}
+    nodes = [n for n in graph["nodes"] if n["id"] in linked or n["kind"] in ("hypothesis", "test", "claim")]
+    ids = {n["id"]: "n%d" % i for i, n in enumerate(nodes, 1)}
+    shapes = {"hypothesis": '["%s"]', "test": '{{"%s"}}', "evidence": '[("%s")]', "assumption": '>"%s"]', "source": '(["%s"])',
+              "claim": '[["%s"]]'}
+    out = ["flowchart LR"] + ["  " + ids[n["id"]] + shapes[n["kind"]] % _label(n) for n in nodes]
+    for l in graph["links"]:
+        if l["from"] in ids and l["to"] in ids:
+            out.append("  %s %s|%s| %s" % (ids[l["from"]], "---" if l["relation"] == "competes_with" else "-->",
+                                           l["relation"].replace("_", " "), ids[l["to"]]))
+    return "\n".join(out)
+
+
+def _as_text(graph):
+    by_id, out = {n["id"]: n for n in graph["nodes"]}, []
+
+    def ends(node, relation, here, there):
+        return [by_id.get(l[there], {"name": l[there].partition(":")[2], "text": "no longer there"})
+                for l in graph["links"] if l["relation"] == relation and l[here] == node["id"]]
+    hyps = [n for n in graph["nodes"] if n["kind"] == "hypothesis"]
+    for h in hyps:
+        out.append("%s [%s%s] %s" % (h["name"], h["standing"], ", retired" if h["retired"] else "", h["text"]))
+        out.append("   because %s" % h["why"])
+        if h["retired"]:
+            out.append("   retired: %s" % h["retired"])
+        if h["keep_both"]:
+            out.append("   kept beside %s: %s" % (", ".join(h["close_to"]) or "the others", h["keep_both"]))
+        for t in ends(h, "tests", "to", "from"):
+            came_out = {"pass": "did not fire", "fail": "fired"} if t["name"].startswith("K") else {"pass": "passed", "fail": "failed"}
+            numbers = ", ".join("%s = %s" % (e["name"], e.get("value")) for e in ends(t, "measures", "to", "from")) if "id" in t else ""
+            out.append("   %s %s%s%s: %s" % (t["name"], came_out.get(t.get("result"), "no verdict"), ", out of date" if t.get("stale") else "",
+                                             " (%s)" % numbers if numbers else "", t["text"]))
+        for a in ends(h, "assumes", "from", "to"):
+            out.append("   assumes %s (%s): %s" % (a["name"], a.get("status"), a["text"]))
+        for relation, words in (("refines", "refines"), ("replaces", "replaces"), ("competes_with", "competes with")):
+            out += ["   %s %s" % (words, x["name"]) for x in ends(h, relation, "from", "to")]
+        out += ["   competes with %s" % x["name"] for x in ends(h, "competes_with", "to", "from")]
+        out += ["   informed by %s" % x["name"] for x in ends(h, "informs", "to", "from")]
+    if not hyps:
+        out.append("no hypothesis is recorded: burhan hypothesis add '...'")
+    used = [t["name"] for t in ends({"id": "claim:claim"}, "rests_on", "from", "to")]
+    out.append("the claim rests on: %s" % (", ".join(used) or "no test"))
+    return "\n".join(out + ["! " + p for p in graph["problems"]])
+
+
+def cmd_graph(args):
+    graph = describe(get_run(args))
+    print(json.dumps(graph, indent=1, ensure_ascii=False) if args.json else mermaid(graph) if args.mermaid else _as_text(graph))
+
+
+def register(sub):
+    p = sub.add_parser("hypothesis", help="record a hypothesis, or retire one")
+    p.add_argument("action", choices=["add", "retire"])
+    p.add_argument("text", nargs="?", help="the hypothesis (add) or its id (retire)")
+    p.add_argument("--keep-both", metavar="REASON", help="why this one is needed beside a close one that is recorded")
+    p.add_argument("--reason", help="why it is retired")
+    p.set_defaults(fn=cmd_hypothesis)
+
+    p = sub.add_parser("link", help="link a test, an assumption, a source or a hypothesis to a hypothesis")
+    p.add_argument("source", metavar="from")
+    p.add_argument("relation", help=", ".join("%s %s %s" % (a, r, b) for r, (a, b) in LINKS.items()))
+    p.add_argument("target", metavar="to")
+    p.add_argument("--remove", action="store_true", help="take the link away; needs --reason")
+    p.add_argument("--reason")
+    p.set_defaults(fn=cmd_link)
+
+    p = sub.add_parser("graph", help="hypotheses, their standing and what each one rests on")
+    how = p.add_mutually_exclusive_group()
+    how.add_argument("--mermaid", action="store_true", help="as a Mermaid flowchart")
+    how.add_argument("--json", action="store_true", help="as JSON")
+    p.set_defaults(fn=cmd_graph)

@@ -19,10 +19,10 @@ import re
 import sys
 from pathlib import Path
 
-from . import __version__, gates, hooks, integrity, ledger, lens, sealed, stats, status
+from . import __version__, gates, graph, hooks, integrity, ledger, lens, sealed, stats, status
 from .core import RULES_HEADING, STATE_DIR, TEMPLATES, TYPES, Run, die, now
 
-MODULES = (status, gates, lens, sealed, integrity, ledger, stats, hooks)
+MODULES = (status, gates, lens, sealed, integrity, ledger, graph, stats, hooks)
 TYPE_HINTS = {
     "empirical": "Empirical: S compares against the strongest baseline AND the control that differs only in the claimed factor. K is measured where the mechanism acts. M names a number the change should leave alone.",
     "analysis": "Data analysis: the analysis plan is a frozen file. S and K are stated on held-out data. M names a quantity your method should not change (a placebo outcome, an untouched subgroup).",

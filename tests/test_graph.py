@@ -1,9 +1,14 @@
 """The graph of hypotheses, tests and evidence, and the check for a hypothesis that is already recorded."""
 import hashlib
+import json
+import os
 import unittest
+from types import SimpleNamespace
+from unittest import mock
 
-import helpers  # noqa: F401  (puts src/ on the path)
+from test_integrity import Base
 from burhan import graph
+from burhan.core import Run
 
 # Pairs of hypotheses, written before the detector. `paraphrase` and `near` say the same thing twice; the
 # other kinds do not. `held_out` splits every kind in two by the hash of the pair, so nobody chose the halves.
@@ -195,6 +200,14 @@ class Pairs(unittest.TestCase):
             self.assertEqual(len(held_out(kind)), len(tuning(kind)), kind)
         self.assertGreaterEqual(sum(map(len, PAIRS.values())), 80)
 
+    def test_the_half_nobody_tuned_on(self):
+        """docs/cli.md states these numbers. They are from one run at commit 9b00a80, before any change that
+        could have used them. That run named 9 of the 10 swapped pairs as swapped; the tenth, an error in how
+        names are compared, was put right afterwards."""
+        self.assertEqual({k: called(k, held_out(k)) for k in PAIRS},
+                         {"paraphrase": (5, 5), "near": (10, 10), "opposite": (0, 10), "swapped": (0, 10),
+                          "number": (0, 10), "topic": (0, 10), "unrelated": (0, 10)})
+
     def test_the_half_it_was_tuned_on(self):
         self.assertEqual({k: called(k, tuning(k)) for k in PAIRS},
                          {"paraphrase": (5, 5), "near": (9, 9), "opposite": (0, 10), "swapped": (0, 10),
@@ -240,6 +253,294 @@ class Compare(unittest.TestCase):
         same = "\u062f\u0648\u0627 \u0628\u062e\u0627\u0631 \u06a9\u0645 \u06a9\u0631\u062a\u06cc \u06c1\u06d2"
         self.says("close", (same, same), ("?", "?"))
         self.says("other", (same, "Zinc shortens colds"), ("", "Zinc shortens colds"))
+
+
+class Standing(unittest.TestCase):
+    def stands(self, results, late=(), **more):
+        """The standing of H1 when these tests are linked to it and came out like this."""
+        state = {"hypotheses": [{"id": "H1", "text": "x"}], "verdicts": {t: {"result": r} for t, r in results.items() if r},
+                 "links": [{"from": t, "relation": "tests", "to": "H1", **({"after_result": True} if t in late else {})} for t in results]}
+        with mock.patch.object(graph.integrity, "stale_verdicts", return_value=more.get("stale", {})):
+            return graph.standings(SimpleNamespace(state=state))["H1"][0]
+
+    def test_each_kind_of_test_speaks_in_its_own_way(self):
+        for want, results in (
+                ("open", {}), ("open", {"S1": None}), ("open", {"S1": "pass", "K1": None}),
+                ("supported", {"S1": "pass"}), ("supported", {"S1": "pass", "K1": "pass", "M1": "pass", "P1": "pass"}),
+                ("supported", {"P1": "pass"}),
+                ("open", {"K1": "pass"}), ("open", {"K1": "pass", "M1": "pass"}),       # alive is not supported
+                ("refuted", {"S1": "pass", "K1": "fail"}), ("refuted", {"S1": None, "K1": "fail"}),
+                ("mixed", {"S1": "pass", "M1": "fail"}), ("mixed", {"S1": "fail", "K1": "pass"}), ("mixed", {"S1": "pass", "P1": "fail"})):
+            self.assertEqual(self.stands(results), want, results)
+
+    def test_an_out_of_date_verdict_makes_it_stale_unless_another_kill_test_fired(self):
+        self.assertEqual(self.stands({"S1": "pass", "K1": "pass"}, stale={"K1": ["E1"]}), "stale")
+        self.assertEqual(self.stands({"S1": "pass", "K1": "fail"}, stale={"K1": ["E1"]}), "stale")
+        self.assertEqual(self.stands({"S1": "pass", "K1": "fail"}, stale={"S1": ["E1"]}), "refuted")
+        self.assertEqual(self.stands({"S1": "pass"}, stale={"M1": ["T3"]}), "supported")
+
+    def test_a_link_made_after_the_result_counts_against_and_never_for(self):
+        self.assertEqual(self.stands({"S1": "pass"}, late=["S1"]), "open")
+        self.assertEqual(self.stands({"S1": "pass", "P1": "pass"}, late=["S1"]), "supported")
+        self.assertEqual(self.stands({"S1": "pass", "K1": "fail"}, late=["K1"]), "refuted")
+
+
+class Graph(Base):
+    def hyp(self, text, *more):
+        self.b("hypothesis", "add", text, *more, ok=True)
+
+    def link(self, *words, ok=True):
+        return self.b("link", *words, ok=ok)
+
+    def graph(self):
+        return json.loads(self.b("graph", "--json", ok=True).stdout)
+
+    def standing(self, name):
+        return next(n["standing"] for n in self.graph()["nodes"] if n["id"] == "hypothesis:" + name)
+
+    def judged(self, *links, retired=(), hyps=("B is better", "A tax is worse", "The runtime stays")):
+        """A run that is judged and claimed, with these links on record from before its evaluation."""
+        self.to_verdicts()
+        self.set_state(lambda st: st.update(
+            hypotheses=[{"id": "H%d" % i, "text": t, "time": "", **({"retired": {"time": "", "reason": "dropped"}} if "H%d" % i in retired else {})}
+                        for i, t in enumerate(hyps, 1)],
+            links=[dict(zip(("from", "relation", "to"), l.split()), time="") for l in links]))
+        self.claim()
+
+    def test_a_run_without_hypotheses_is_checked_as_before(self):
+        self.to_verdicts()
+        self.claim()
+        self.assertEqual(self.b("check", ok=True).stdout, "PASS  every machine check holds. Status on the claim: claimed\n")
+        self.assertEqual(graph.problems(Run(self.dir)), [])
+        self.assertIn("no hypothesis is recorded", self.b("graph", ok=True).stdout)
+
+    def test_from_the_first_hypothesis_to_a_supported_claim(self):
+        self.ready()
+        self.hyp("B has a lower error than A")
+        self.hyp("The change leaves the runtime alone")
+        for words in ("S1 tests H1", "K1 tests H1", "P1 tests H1", "M1 tests H2"):      # before the freeze, from the draft card
+            self.link(*words.split())
+        self.b("freeze", ok=True)
+        self.assertEqual(self.standing("H1"), "open")
+        self.b("eval", ok=True)
+        for key, more in (("E1", ("--source", "results.json#a")), ("E2", ("--source", "results.json#b")),
+                          ("E3", ("--expr", "100 * (1 - E2 / E1)")), ("T1", ("--source", "results.json#ta")),
+                          ("T2", ("--source", "results.json#tb")), ("T3", ("--expr", "100 * (T2 / T1 - 1)"))):
+            self.b("evidence", "add", key, *more, ok=True)
+        self.judge()
+        self.assertEqual((self.standing("H1"), self.standing("H2")), ("supported", "mixed"))
+        self.claim()
+        self.b("check", ok=True)
+        links = {(l["from"], l["relation"], l["to"]) for l in self.graph()["links"] if l["derived"]}
+        self.assertLessEqual({("evidence:E3", "measures", "test:S1"), ("evidence:E3", "computed_from", "evidence:E1"),
+                              ("claim:claim", "rests_on", "test:K1")}, links)
+        self.assertEqual({k for k in self.state if k in ("hypotheses", "links")}, {"hypotheses", "links"})
+        self.assertNotIn("standing", json.dumps(self.state))
+        self.edit("results.json", "1.5", "1.4")         # the same stale logic as the verdicts
+        self.assertEqual(self.standing("H1"), "stale")
+        self.b("graph", ok=True)
+
+    def test_a_hypothesis_made_up_after_the_result_is_not_supported_by_it(self):
+        self.to_verdicts()
+        self.hyp("B has a lower error than A")
+        self.assertIn("not for it", self.link("S1", "tests", "H1").stdout)
+        self.assertEqual(self.standing("H1"), "open")
+
+    def test_only_allowed_pairs_are_linked(self):
+        self.ready()
+        self.hyp("B is better")
+        self.hyp("The runtime stays")
+        self.b("assume", "add", "the clock is right", ok=True)
+        self.b("source", "add", "https://example.org/a", ok=True)
+        for words in ("H1 assumes A1", "https://example.org/a informs H1", "H2 refines H1", "H1 competes_with H2"):
+            self.link(*words.split())
+        for words, says in (("H1 tests H2", "H1 is a hypothesis"), ("S9 tests H1", "no test S9"), ("S1 tests H9", "no hypothesis H9"),
+                            ("A1 assumes H1", "A1 is an assumption"), ("https://example.org/b informs H1", "no source"),
+                            ("S1 proves H1", "not a link"), ("E1 measures S1", "not typed"), ("claim rests_on S1", "not typed"),
+                            ("H1 refines H1", "itself"), ("H1 refines H2", "circle"), ("H2 competes_with H1", "already recorded"),
+                            ("H2 replaces H1", "Retire it first")):
+            self.fails("link", *words.split(), says=says)
+
+    def test_a_longer_circle_is_refused(self):
+        self.ready()
+        for t in ("B is better", "The runtime stays", "Zinc shortens colds"):
+            self.hyp(t)
+        self.link("H1", "refines", "H2")
+        self.link("H2", "refines", "H3")
+        self.fails("link", "H3", "refines", "H1", says="circle")
+        self.link("H3", "competes_with", "H1")
+
+    def test_a_retired_hypothesis_stays_on_record(self):
+        self.ready()
+        self.hyp("B is better")
+        self.hyp("Zinc shortens colds")
+        self.fails("hypothesis", "retire", "H1", says="--reason")
+        self.fails("hypothesis", "retire", "H7", says="no hypothesis with id H7")
+        self.b("hypothesis", "retire", "H1", "--reason", "too vague", ok=True)
+        self.fails("hypothesis", "retire", "H1", "--reason", "again", says="already retired")
+        self.link("H2", "replaces", "H1")
+        self.assertEqual(self.state["hypotheses"][0]["retired"]["reason"], "too vague")
+        self.assertIn('"hypothesis_retired"', (self.dir / ".burhan" / "log.jsonl").read_text())
+        self.fails("hypothesis", "add", "B is better", says="retired: too vague")
+
+    def test_a_link_can_be_taken_away_until_the_evaluation(self):
+        self.ready()
+        self.hyp("B is better")
+        self.link("K1", "tests", "H1")
+        self.fails("link", "K1", "tests", "H1", "--remove", says="--reason")
+        self.link("K1", "tests", "H1", "--remove", "--reason", "wrong id")
+        self.assertEqual(self.state["links"][0]["removed"]["reason"], "wrong id")
+        self.fails("link", "K1", "tests", "H1", "--remove", "--reason", "x", says="no link")
+        self.link("K1", "tests", "H1")
+        self.b("freeze", ok=True)
+        self.b("eval", ok=True)
+        self.fails("link", "K1", "tests", "H1", "--remove", "--reason", "it fired", says="stays on record")
+
+    ALL = ("S1 tests H1", "K1 tests H1", "P1 tests H1", "M1 tests H3")
+
+    def test_a_claim_may_not_rest_on_a_refuted_or_retired_hypothesis(self):
+        self.judged(*self.ALL)
+        self.b("check", ok=True)
+        self.judged(*self.ALL, retired=["H1"])
+        self.fails("check", says="rests on S1, a test of H1, which was retired: dropped")
+        self.judged("S1 tests H1", "K1 tests H1", "P1 tests H1", "M1 tests H1")
+        self.set_state(lambda st: st["verdicts"]["K1"].update(result="fail"))
+        self.fails("check", says="rests on S1, a test of H1, which is refuted: K1 fired")
+        self.b("promote", "claimed", ok=False)
+
+    def test_a_test_shared_with_a_standing_hypothesis_may_carry_the_claim(self):
+        self.judged(*self.ALL, "S1 tests H2", "K1 tests H2", retired=["H1"])
+        self.b("check", ok=True)
+        self.set_state(lambda st: [l.update(after_result=True) for l in st["links"] if l["to"] == "H2"])
+        self.fails("check", says="which was retired")       # not when that link came after the result
+
+    def test_a_test_nobody_linked_is_an_error(self):
+        self.judged("S1 tests H1", "P1 tests H1", "M1 tests H3")
+        self.fails("check", says="no hypothesis is linked to K1")
+
+    def test_a_link_to_something_gone_is_an_error(self):
+        self.judged(*self.ALL, "H1 assumes A4", "S9 tests H1")
+        r = self.fails("check", says="'H1 assumes A4' points to A4")
+        self.assertIn("'S9 tests H1' points to S9", r.stdout)
+        self.link("S9", "tests", "H1", "--remove", "--reason", "gone from the card")
+        self.link("H1", "assumes", "A4", "--remove", "--reason", "never logged")
+        self.claim()
+        self.b("check", ok=True)
+
+    def test_a_hypothesis_the_claim_names_needs_a_test(self):
+        self.judged(*self.ALL)
+        self.edit("claim.md", "S1 passed.", "S1 passed, so H1 holds.")
+        self.b("check", ok=True)
+        self.edit("claim.md", "so H1 holds.", "so H2 holds.")
+        self.fails("check", says="names H2, which has no test")
+
+    def test_a_circle_in_the_ledger_is_named_and_does_not_hang(self):
+        self.judged(*self.ALL)
+        self.edit("evidence.json", '"E1": {', '"X1": {"expr": "X2 + 1"}, "X2": {"expr": "X1 + 1"}, "E1": {')
+        self.fails("check", says="'computed_from' goes round in a circle: X1, X2")
+        self.assertIn("circle", self.b("graph", ok=True).stdout)
+        (self.dir / "evidence.json").write_text("{")
+        self.b("graph", ok=True)
+
+    def test_an_older_run_is_warned(self):
+        self.judged("S1 tests H1")
+        self.make_legacy()
+        self.assertIn("warn  no hypothesis is linked to", self.b("check", ok=True).stdout)
+
+    def test_mermaid_text_is_safe(self):
+        nasty = 'say "no" [x] {y} | z\n%%{init: {}}%% `md` #quot; <b> end ]"'
+        self.ready()
+        self.hyp(nasty)
+        self.link("S1", "tests", "H1")
+        self.assertEqual(self.state["hypotheses"][0]["text"], " ".join(nasty.split()))
+        lines = self.b("graph", "--mermaid", ok=True).stdout.splitlines()
+        self.assertEqual(lines[0], "flowchart LR")
+        shown = next(l for l in lines if "H1" in l)
+        self.assertRegex(shown, r'^  n\d+\["[^"\[\]{}|<>`%&]*"\]$')
+        self.assertIn("say #34;no#34; #91;x#93; #123;y#125; #124; z #37;#37;", shown)
+        self.assertIn("#35;quot#59;", shown)
+        self.fails("graph", "--mermaid", "--json", says="not allowed with")
+
+    def test_ids_of_different_kinds_may_be_the_same_word(self):
+        self.judged(*self.ALL)
+        self.edit("evidence.json", '"E1": {', '"S1": {"const": 3}, "end": {"expr": "S1 + 1"}, "E1": {')
+        self.set_state(lambda st: st["verdicts"]["S1"]["evidence"].append("end"))
+        text = self.b("graph", "--mermaid", ok=True).stdout
+        self.assertRegex(text, r'n\d+\[\("S1 3: 3"\)\]')
+        self.assertRegex(text, r'n\d+\[\("end 4: S1 \+ 1"\)\]')
+
+
+class Duplicates(Base):
+    def setUp(self):
+        super().setUp()
+        self.b("init", "--lens", "none", ok=True)
+        self.b("hypothesis", "add", "Learned gating lowers the rollout error on collisions by 10%", ok=True)
+
+    def test_a_close_one_is_refused_until_a_reason_is_given(self):
+        again = "The rollout error on collisions is lowered 10% by learned gating"
+        r = self.fails("hypothesis", "add", again, says="close to")
+        self.assertRegex(r.stderr, r"H1 \(\d+% alike\): Learned gating")
+        self.fails("hypothesis", "add", again, "--keep-both", " ", says="close to")
+        self.assertEqual(len(self.state["hypotheses"]), 1)
+        self.b("hypothesis", "add", again, "--keep-both", "a second wording for the appendix", ok=True)
+        new = self.state["hypotheses"][1]
+        self.assertEqual((new["keep_both"], new["close_to"]), ("a second wording for the appendix", ["H1"]))
+        self.assertIn("kept beside H1: a second wording", self.b("graph", ok=True).stdout)
+
+    def test_one_that_only_looks_close_is_recorded_and_named(self):
+        for text, says in (("Learned gating raises the rollout error on collisions by 10%", "opposite of H1"),
+                           ("Learned gating lowers the rollout error on collisions by 20%", "differs in 10 % / 20 % from H1"),
+                           ("Learned gating lowers the rollout error on free flight by 10%", "differs in collisions / free flight from H1")):
+            self.assertIn(says, self.b("hypothesis", "add", text, ok=True).stdout)
+
+    def test_the_nearest_one_is_shown_when_the_words_do_not_decide(self):
+        r = self.b("hypothesis", "add", "A learned gate makes the error smaller when bodies collide", ok=True)
+        self.assertIn("nearest: H1", r.stdout)
+        self.assertNotIn("nearest", self.b("hypothesis", "add", "Zinc shortens the common cold", ok=True).stdout)
+
+    def test_an_empty_hypothesis_is_refused(self):
+        self.fails("hypothesis", "add", "  ", says="usage")
+        self.fails("hypothesis", "add", says="usage")
+
+    MODEL = """
+import os
+assert os.environ["HF_HUB_OFFLINE"] == "1"
+class Vector(tuple):
+    def astype(self, kind): return self
+    def __matmul__(self, other): return float(sum(a * b for a, b in zip(self, other)))
+class StaticModel:
+    @classmethod
+    def from_pretrained(cls, path):
+        assert os.path.isdir(path)
+        return cls()
+    def encode(self, texts):
+        return [Vector(("zinc" in t.lower(), "zinc" not in t.lower())) for t in texts]
+"""
+
+    def with_model(self, folder, *words):
+        with mock.patch.dict(os.environ, {graph.MODEL_VAR: str(folder), "PYTHONPATH": str(self.dir / "lib")}):
+            return self.b("hypothesis", "add", *words)
+
+    def test_a_local_model_catches_a_rewording(self):
+        (self.dir / "lib").mkdir()
+        (self.dir / "lib" / "model2vec.py").write_text(self.MODEL)
+        r = self.with_model(self.dir / "lib", "Gates that are trained cut mistakes when bodies hit each other")
+        self.assertIn("H1 (100% alike)", r.stderr)
+        r = self.with_model(self.dir / "lib", "Gates that are trained add mistakes and raise failures when bodies hit")
+        self.assertEqual(r.returncode, 0, r.stderr)     # the guard against opposites holds here too
+        self.assertIn("opposite of H1", r.stdout)
+        self.assertEqual(self.with_model(self.dir / "lib", "Zinc shortens colds").returncode, 0)
+
+    def test_a_model_that_cannot_be_used_is_said_and_never_fetched(self):
+        (self.dir / "lib").mkdir()
+        (self.dir / "lib" / "model2vec.py").write_text("raise SystemExit('the library was loaded')")
+        r = self.with_model("someone/some-model", "Zinc shortens colds")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("it is not a folder", r.stderr)
+        (self.dir / "lib" / "model2vec.py").write_text("raise ImportError('no numpy')")
+        r = self.with_model(self.dir / "lib", "Rust programs start quickly")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("Comparing words only", r.stderr)
 
 
 if __name__ == "__main__":

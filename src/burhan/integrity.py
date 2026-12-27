@@ -16,7 +16,7 @@ import sys
 import time
 from pathlib import Path
 
-from . import sealed
+from . import graph, sealed
 from .core import (STATE_DIR, STATUS_LADDER, TYPES, FolderLock, _frozen_shas, _manifest, canonical,
                    card_test_lines, card_tests, claim_body, claim_status, die, digest, eval_command,
                    frozen_list, frozen_script, get_run, inside, log_problems, now, run_files, sections,
@@ -432,6 +432,7 @@ def run_checks(run, strict_numbers=False, status=None):
         E.append("'What failed' says nothing failed, but these tests failed: "
                  + ", ".join(l.split(":")[0] for l in kit_lines))
     N.extend(link_problems(run, secs))
+    N.extend(graph.problems(run))
 
     own_words = strip_comments(text)
     for line in kit_lines:      # a threshold quoted from the frozen card is not a typed result
