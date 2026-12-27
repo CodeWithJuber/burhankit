@@ -250,7 +250,7 @@ class Evaluation(Base):
             self.b("status", ok=True)
             self.assertEqual(self.state["evals"][0]["status"], "started")
         finally:
-            subprocess.run(["pkill", "-9", "-g", str(p.pid)], check=False)
+            os.killpg(p.pid, signal.SIGKILL)
         time.sleep(0.3)
         self.b("status", ok=True)
         self.assertEqual(self.state["evals"][0]["status"], "interrupted")
