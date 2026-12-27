@@ -2,6 +2,9 @@
 import hashlib
 import unittest
 
+import helpers  # noqa: F401  (puts src/ on the path)
+from burhan import graph
+
 # Pairs of hypotheses, written before the detector. `paraphrase` and `near` say the same thing twice; the
 # other kinds do not. `held_out` splits every kind in two by the hash of the pair, so nobody chose the halves.
 PAIRS = {
@@ -176,12 +179,67 @@ def tuning(kind):
     return [pair for pair in PAIRS[kind] if pair not in held_out(kind)]
 
 
+def called(kind, pairs):
+    """How many of these pairs the comparison calls close, and how many it names for what they are."""
+    found = [graph.compare(*p) for p in pairs]
+    right = {"opposite": lambda r: r[0] == "opposite", "swapped": lambda r: "swapped" in r[2],
+             "number": lambda r: r[0] == "differs in" and "swapped" not in r[2],
+             "paraphrase": lambda r: r[0] == "close", "near": lambda r: r[0] == "close"}.get(kind, lambda r: r[0] != "close")
+    return sum(r[0] == "close" for r in found), sum(map(right, found))
+
+
 class Pairs(unittest.TestCase):
     def test_every_kind_is_split_into_equal_halves(self):
         for kind, pairs in PAIRS.items():
             self.assertEqual(len(set(pairs)), len(pairs), kind)
             self.assertEqual(len(held_out(kind)), len(tuning(kind)), kind)
         self.assertGreaterEqual(sum(map(len, PAIRS.values())), 80)
+
+    def test_the_half_it_was_tuned_on(self):
+        self.assertEqual({k: called(k, tuning(k)) for k in PAIRS},
+                         {"paraphrase": (5, 5), "near": (9, 9), "opposite": (0, 10), "swapped": (0, 10),
+                          "number": (0, 10), "topic": (0, 10), "unrelated": (0, 10)})
+
+
+class Compare(unittest.TestCase):
+    def says(self, relation, *pairs, detail=""):
+        for pair in pairs:
+            for one, two in (pair, pair[::-1]):
+                r = graph.compare(one, two)
+                self.assertEqual(r[0], relation, (one, two, r))
+                for word in detail.split():
+                    self.assertIn(word, r[2])
+
+    def test_the_same_thing_said_the_other_way_round_is_close(self):
+        self.says("close", ("A is faster than B", "B is slower than A"), ("A beats B", "B loses to A"),
+                  ("A beats B", "A is better than B"), ("Stress causes insomnia", "Insomnia is caused by stress"),
+                  ("Stress raises insomnia", "Insomnia rises with stress"), ("Height correlates with weight", "Weight correlates with height"),
+                  ("Tests and reviews reduce bugs", "Reviews and tests reduce bugs"))
+
+    def test_small_changes_of_form_do_not_hide_a_duplicate(self):
+        self.says("close", ("Weight Decay Reduces Overfitting", "weight decay reduces overfitting."),
+                  ("The drug doesn't help adults", "The drug does NOT help adults"), ("It is better", "It is better"),
+                  ("The proxy adds under 5 milliseconds to each call", "The proxy adds less than 5ms to each call"),
+                  ("Exercise lowers blood pressure", "Exercise lowers blood pressure in older adults"))
+
+    def test_opposites_are_named(self):
+        self.says("opposite", ("The drug helps adults", "The drug does NOT help adults"), ("It is better", "It is worse"),
+                  ("The model is stable under noise", "The model is unstable under noise"),
+                  ("The dye is harmless to fish", "The dye is harmful to fish"), ("Sleep affects memory", "Sleep has no effect on memory"),
+                  ("Dose raises risk and lowers cost", "Dose lowers risk and raises cost"))
+
+    def test_other_numbers_names_and_sides_are_named(self):
+        self.says("differs in", ("A beats B", "B beats A"), detail="swapped")
+        self.says("differs in", ("The film melts at -3 C", "The film melts at 3 C"), detail="-3")
+        self.says("differs in", ("The proxy adds < 5 ms", "The proxy adds > 5 ms"), detail="under over")
+        self.says("differs in", ("Longer prompts help on GSM8K and on short tasks", "On short tasks and on MMLU, longer prompts help"), detail="GSM8K MMLU")
+        self.says("differs in", ("At 1000 draws the median has a lower error than the sample mean on heavy tails",
+                                 "At 1000 draws the median has a lower error than the trimmed mean on heavy tails"), detail="sample trimmed")
+
+    def test_text_the_word_lists_do_not_know_is_still_compared(self):
+        same = "\u062f\u0648\u0627 \u0628\u062e\u0627\u0631 \u06a9\u0645 \u06a9\u0631\u062a\u06cc \u06c1\u06d2"
+        self.says("close", (same, same), ("?", "?"))
+        self.says("other", (same, "Zinc shortens colds"), ("", "Zinc shortens colds"))
 
 
 if __name__ == "__main__":
