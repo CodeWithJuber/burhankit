@@ -351,9 +351,9 @@ class Units(unittest.TestCase):
         self.assertEqual(typed_numbers("3 seeds", strict=True), ["3"])
 
     def test_stats(self):
-        a, b = [1.0, 1.1, 0.9, 1.05], [2.0, 2.1, 1.9, 2.05]
+        a, b = [1.0, 1.1, 0.9, 1.05], [2.0, 2.2, 1.9, 2.1]
         r = stats.compare(a, b, paired=True)
-        self.assertTrue(r["ci_excludes_zero"] and r["diff_exceeds_spread"])
+        self.assertTrue(r["interval"]["excludes_zero"] and r["diff_exceeds_spread"])
         self.assertAlmostEqual(r["smallest_possible_p"], 2 / 16)
         p, min_p = stats.permutation_test([1, 2, 3], [1, 2, 3])
         self.assertEqual(p, 1.0)
