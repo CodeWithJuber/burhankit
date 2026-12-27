@@ -1,0 +1,35 @@
+{
+ "_type": "https://in-toto.io/Statement/v1",
+ "subject": [
+  {
+   "name": ".burhan/receipts/RC1.json",
+   "digest": {
+    "sha256": "4df923457ba00e81dd2c210905a51ba82b267be5e0f85db9c229059f58a3961d"
+   }
+  }
+ ],
+ "predicateType": "https://github.com/CodeWithJuber/burhankit/blob/main/docs/evidence-v1.md",
+ "predicate": {
+  "producer": {
+   "name": "burhankit",
+   "version": "0.2.0"
+  },
+  "created": "2026-01-31T09:30:00Z",
+  "kind": "receipt",
+  "standing": "observed",
+  "question": "Do the project's own tests pass on this code?",
+  "claim": "They pass.",
+  "tests": [
+   {
+    "id": "RC1",
+    "text": "forge verify --claim",
+    "verdict": "pass"
+   }
+  ],
+  "evidence": [],
+  "limits": [
+   "The receipt covers the code it was made for, and no other."
+  ],
+  "data": {}
+ }
+}

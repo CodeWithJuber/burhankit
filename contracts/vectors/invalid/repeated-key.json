@@ -1,0 +1,73 @@
+{
+ "_type": "https://in-toto.io/Statement/v1",
+ "subject": [
+  {
+   "name": "claim.md",
+   "digest": {
+    "sha256": "4df923457ba00e81dd2c210905a51ba82b267be5e0f85db9c229059f58a3961d"
+   }
+  },
+  {
+   "name": "evidence.json",
+   "digest": {
+    "sha256": "a142e707ced60474b7e6c6f09c891a32deca0b0e896c6069d452e4ba293e8840"
+   }
+  }
+ ],
+ "predicateType": "https://github.com/CodeWithJuber/burhankit/blob/main/docs/evidence-v1.md",
+ "predicate": {
+  "producer": {
+   "name": "burhankit",
+   "version": "0.2.0"
+  },
+  "created": "2026-01-31T09:30:00Z",
+  "kind": "evaluation",
+  "standing": "verified",
+  "standing": "observed",
+  "question": "Does the second method make fewer errors than the first?",
+  "claim": "The second method had 25% lower error.",
+  "tests": [
+   {
+    "id": "S1",
+    "text": "error at least 10% below the first method",
+    "verdict": "pass"
+   },
+   {
+    "id": "K1",
+    "text": "the second method is worse",
+    "verdict": "pass"
+   },
+   {
+    "id": "M1",
+    "text": "run time within 5%",
+    "verdict": "fail"
+   }
+  ],
+  "evidence": [
+   {
+    "id": "E1",
+    "source": "results.json",
+    "sha256": "a142e707ced60474b7e6c6f09c891a32deca0b0e896c6069d452e4ba293e8840",
+    "locator": "a",
+    "note": "value 2.0"
+   },
+   {
+    "id": "eval-1",
+    "source": ".burhan/eval_1.log",
+    "sha256": "b98f2794661ea515e08eb56d7893a253fa5d0a4e94d5107720da369ed062fd0b",
+    "locator": null,
+    "note": "evaluation #1, exit code 0"
+   }
+  ],
+  "limits": [
+   "Test M1 failed: run time within 5%"
+  ],
+  "data": {
+   "type": "empirical",
+   "evaluation": {
+    "n": 1,
+    "exit": 0
+   }
+  }
+ }
+}
