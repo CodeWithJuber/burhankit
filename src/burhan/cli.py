@@ -25,7 +25,13 @@ import sys
 import time
 from pathlib import Path
 
-from . import __version__, stats as _stats
+from . import __version__, guard, stats as _stats
+
+try:
+    import fcntl
+except ImportError:     # Windows
+    fcntl = None
+    import msvcrt
 
 STATE_DIR = ".burhan"
 TEMPLATES = Path(__file__).parent / "templates"
@@ -102,11 +108,54 @@ def sections(text):
     return out
 
 
+class FolderLock:
+    """An advisory lock on a folder. The system drops it when its holder dies, so it can never go stale."""
+
+    def __init__(self, path):
+        self.path, self.fd = Path(path), None
+
+    def take(self, wait=True):
+        """Returns False when another process holds the lock and wait is off."""
+        fd = os.open(self.path, os.O_RDONLY) if fcntl else os.open(self.path / ".lock", os.O_RDWR | os.O_CREAT)
+        while True:
+            try:
+                if fcntl:
+                    fcntl.flock(fd, fcntl.LOCK_EX | (0 if wait else fcntl.LOCK_NB))
+                else:
+                    msvcrt.locking(fd, msvcrt.LK_LOCK if wait else msvcrt.LK_NBLCK, 1)
+                self.fd = fd
+                return True
+            except OSError:
+                if not wait:
+                    os.close(fd)
+                    return False
+
+    def drop(self):
+        if self.fd is not None:
+            if fcntl:
+                fcntl.flock(self.fd, fcntl.LOCK_UN)     # also frees it for a child that inherited it
+            os.close(self.fd)
+            self.fd = None
+
+
 class Run:
     def __init__(self, root):
         self.root = Path(root).resolve()
         self.path = self.root / STATE_DIR / "state.json"
+        self.lock = FolderLock(self.root / STATE_DIR)
+        self.reload()
+
+    def reload(self):
         self.state = json.loads(self.path.read_text())
+
+    def pause(self):
+        """Let other burhan commands write to the run while a long command works."""
+        self.lock.drop()
+
+    def resume(self):
+        """Take the run back and read what the others wrote."""
+        self.lock.take()
+        self.reload()
 
     def save(self):
         tmp = self.path.with_suffix(".tmp")
@@ -146,7 +195,13 @@ def get_run(args):
     if not root:
         die("no run found here. Start one with: burhan init")
     run = Run(root)
-    _release_sealed(run, only_if_stale=True)
+    run.resume()    # one command at a time; the lock is dropped when the process ends
+    if _held_dir(run).is_dir():
+        rehearsal = _rehearsal_lock(run)
+        if rehearsal.take(wait=False):     # nobody is rehearsing: a rehearsal died
+            for line in _release_sealed(run):
+                print("burhan: " + line, file=sys.stderr)
+            rehearsal.drop()
     return run
 
 
@@ -154,11 +209,14 @@ def _held_dir(run):
     return run.root / STATE_DIR / "held"
 
 
+def _rehearsal_lock(run):
+    return FolderLock(_held_dir(run))
+
+
 def _hold_sealed(run):
     """Move sealed files out of reach for the length of a rehearsal."""
     held = _held_dir(run)
     held.mkdir(parents=True, exist_ok=True)
-    (held / ".pid").write_text(str(os.getpid()))
     for rel in run.state.get("sealed", {}):
         src = run.root / rel
         if src.is_file():
@@ -167,24 +225,40 @@ def _hold_sealed(run):
             src.rename(dst)
 
 
-def _release_sealed(run, only_if_stale=False):
-    """Put sealed files back. With only_if_stale, do it only when the rehearsal that hid them is gone."""
-    held = _held_dir(run)
-    if not held.is_dir():
-        return
-    if only_if_stale:
-        try:
-            os.kill(int((held / ".pid").read_text()), 0)
-            return  # a rehearsal is still running
-        except (OSError, ValueError):
-            pass
+def _spare_name(path):
+    """A free name beside a file the rehearsal wrote where sealed data belongs."""
+    n, spare = 1, path.with_name(path.name + ".from_rehearsal")
+    while spare.exists():
+        n += 1
+        spare = path.with_name("%s.from_rehearsal%d" % (path.name, n))
+    return spare
+
+
+def _release_sealed(run):
+    """Put sealed files back. Whatever now sits in their place is kept under another name, never
+    deleted. Returns one line for every problem found."""
+    held, problems = _held_dir(run), []
     for src in sorted(held.rglob("*")):
-        if src.is_file() and src.name != ".pid":
-            dst = run.root / src.relative_to(held)
-            dst.parent.mkdir(parents=True, exist_ok=True)
-            if not dst.exists():
-                src.rename(dst)
-    shutil.rmtree(held, ignore_errors=True)
+        if not src.is_file() or src.name in (".pid", ".lock"):
+            continue
+        rel = src.relative_to(held).as_posix()
+        dst = run.root / rel
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        if dst.exists():
+            spare = _spare_name(dst)
+            dst.rename(spare)
+            problems.append("the rehearsal wrote %s, which is the name of sealed data. Its file is now %s "
+                            "and the sealed file is back in place" % (rel, spare.relative_to(run.root).as_posix()))
+        src.rename(dst)
+        if sha256(dst) != run.state.get("sealed", {}).get(rel):
+            problems.append("sealed file %s changed while it was set aside" % rel)
+    (held / ".pid").unlink(missing_ok=True)     # written by version 0.1.0
+    for d in sorted([held, *held.rglob("*")], reverse=True):
+        try:
+            d.rmdir()       # only empty folders go; a file that could not be put back stays where it is
+        except OSError:
+            pass
+    return problems
 
 
 def _manifest(run):
@@ -823,36 +897,47 @@ def cmd_dry(args):
     if not any(f in joined or Path(f).name in joined for f in files):
         die("the rehearsal must run a file the card will freeze (%s)" % ", ".join(files))
     shas = _frozen_shas(run, files)
-    hide = not st.get("evals")  # once the one evaluation has run, the data is open anyway
+    _held_dir(run).mkdir(exist_ok=True)
+    rehearsal = _rehearsal_lock(run)
+    if not rehearsal.take(wait=False):
+        die("a rehearsal is already running in this run")
     t0 = time.time()
-    if hide:
-        _hold_sealed(run)
+    problems = []
+    _hold_sealed(run)
+    run.pause()
     try:
-        proc = subprocess.run(cmd, cwd=run.root, capture_output=True, text=True)
+        # the child inherits the lock: if this process is killed, the files stay hidden until the child ends
+        proc = subprocess.run(cmd, cwd=run.root, capture_output=True, text=True,
+                              **({"pass_fds": (rehearsal.fd,)} if fcntl else {}))
     finally:
-        if hide:
-            _release_sealed(run)
+        run.resume()
+        problems = _release_sealed(run)
+        rehearsal.drop()
+    st = run.state
+    code = proc.returncode or (1 if problems else 0)
     dries = st.setdefault("dry", [])
     n = len(dries) + 1
     logp = run.root / STATE_DIR / ("dry_%d.log" % n)
     logp.write_text(proc.stdout + ("\n--- stderr ---\n" + proc.stderr if proc.stderr else ""))
     sys.stdout.write(proc.stdout[-6000:])
     sys.stderr.write(proc.stderr[-3000:])
-    entry = {"n": n, "time": now(), "cmd": cmd, "exit": proc.returncode, "files": shas,
+    entry = {"n": n, "time": now(), "cmd": cmd, "exit": code, "files": shas,
              "seconds": round(time.time() - t0, 1), "log": "%s/dry_%d.log" % (STATE_DIR, n)}
     dries.append(entry)
     run.save()
     run.log("dry", **entry)
     print("\nburhan: rehearsal #%d finished with exit code %d in %.1f s (log: %s)"
-          % (n, proc.returncode, entry["seconds"], entry["log"]))
-    if hide and st.get("sealed"):
+          % (n, code, entry["seconds"], entry["log"]))
+    for line in problems:
+        print("PROBLEM: " + line)
+    if st.get("sealed"):
         print("Sealed files were out of reach while it ran. A 'file not found' on one of them means the "
               "rehearsal tried to open held-out data.")
-    if proc.returncode:
+    if code:
         print("Fix it and rehearse again. The freeze needs a clean rehearsal of the script as it stands.")
     else:
         print("Time one unit of the real work the same way before you write the budget on the card.")
-    sys.exit(proc.returncode)
+    sys.exit(code)
 
 
 def _accept_unlocked(run):
@@ -894,9 +979,15 @@ def cmd_eval(args):
     if evals and not args.reason:
         die("the sealed data was already opened by evaluation #%d. A rerun needs --reason '...' "
             "and is logged as a deviation." % len(evals))
-    n = len(evals) + 1
+    run.save()      # keeps the hashes accepted above
     t0 = time.time()
-    proc = subprocess.run(cmd, cwd=run.root, capture_output=True, text=True)
+    run.pause()
+    try:
+        proc = subprocess.run(cmd, cwd=run.root, capture_output=True, text=True)
+    finally:
+        run.resume()
+    evals = run.state.setdefault("evals", [])
+    n = len(evals) + 1
     logp = run.root / STATE_DIR / ("eval_%d.log" % n)
     logp.write_text(proc.stdout + ("\n--- stderr ---\n" + proc.stderr if proc.stderr else ""))
     sys.stdout.write(proc.stdout[-6000:])
@@ -1121,11 +1212,103 @@ def _mentions(cmd, rel):
     return rel in cmd or re.search(r"(?<![\w.-])%s(?![\w-])" % re.escape(name), cmd) is not None
 
 
+def _runs_in_play(data):
+    """Every run a tool call can touch: the one it works in, those its paths point into, and those
+    below a folder it searches. An agent working in a parent folder is held to the same rules."""
+    cwd = Path(data.get("cwd") or os.getcwd())
+    tool, ti = data.get("tool_name", ""), data.get("tool_input") or {}
+    if tool == "Bash":
+        places = guard.named_paths(ti.get("command", ""), cwd)
+        tops = [p for p in places if p.is_dir()]
+    else:
+        given = ti.get("file_path") or ti.get("notebook_path") or ti.get("path")
+        places = {cwd, cwd / os.path.expanduser(given)} if given else {cwd}
+        tops = [cwd / os.path.expanduser(ti.get("path") or ".")] if tool == "Grep" else []
+    roots = {find_root(p) for p in places} - {None}
+    for top in tops:
+        if top not in roots:
+            roots.update(d.resolve() for d in guard.runs_below(top, STATE_DIR))
+    return cwd, sorted(roots)
+
+
+def _deny(reason):
+    print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny",
+                                              "permissionDecisionReason": "Burhan: " + reason}}))
+    return 0
+
+
+def _pre_tool(data):
+    cwd, roots = _runs_in_play(data)
+    for root in roots:
+        try:
+            reason = _refusal(Run(root), cwd, data.get("tool_name", ""), data.get("tool_input") or {})
+        except (OSError, ValueError):
+            continue
+        if reason:
+            return _deny(reason)
+    return 0
+
+
+def _refusal(run, cwd, tool, ti):
+    """Why this tool call may not go ahead in this run, or None."""
+    st = run.state
+    sealed, fz, opened = st.get("sealed", {}), st.get("freeze"), bool(st.get("evals"))
+    sealed_msg = ("%s is sealed held-out data. It opens once, through `burhan eval -- <frozen evaluation>` "
+                  "after `burhan freeze`. Looking at it earlier would let the result shape the test.")
+    broad_msg = " This command or search would read it along with other files: name the files or folder you need."
+    own_msg = "the run state is written only by the burhan CLI."
+    frozen_msg = ("%s is frozen. If it must change, log the deviation first: "
+                  "burhan amend %s --reason '...'. The claim will have to report it.")
+    frozen = [f for f, m in (fz["files"] if fz else {}).items() if not m.get("unlocked")]
+    record = run.root / STATE_DIR
+    if tool == "Bash":
+        cmd = ti.get("command", "")
+        if guard.plain_kit_command(cmd):
+            return None
+        for rel in sealed:
+            if not opened and _mentions(cmd, rel):
+                return sealed_msg % rel
+            if not opened and guard.reads(cmd, cwd, run.root / rel):
+                return sealed_msg % rel + broad_msg
+            if guard.writes(cmd, cwd, run.root / rel):
+                return "%s is sealed data and must stay as it was sealed." % rel
+        if guard.reads(cmd, cwd, record / "held" / "x") and _held_dir(run).is_dir():
+            return "sealed data is set aside while a rehearsal runs."
+        if guard.writes(cmd, cwd, record, tree=True) \
+                or (STATE_DIR + "/" in cmd and re.search(r"\bpython[\d.]*\b.*(write|unlink|remove|rename|['\"][wa]b?\+?['\"])", cmd, re.S)):
+            return own_msg
+        for f in frozen:
+            if guard.writes(cmd, cwd, run.root / f):
+                return frozen_msg % (f, f)
+        return None
+    if tool == "Grep":
+        for rel in sealed:
+            if not opened and guard.search_reads(ti, cwd, run.root / rel):
+                return sealed_msg % rel + broad_msg
+        return None
+    path = ti.get("file_path") or ti.get("notebook_path") or ""
+    rel = run.rel(cwd / os.path.expanduser(path)) if path else None
+    if not rel:
+        return None
+    if rel in sealed and (not opened or tool in WRITE_TOOLS):
+        return sealed_msg % rel
+    if rel.startswith(STATE_DIR + "/held/"):
+        return "sealed data is set aside while a rehearsal runs."
+    if tool in WRITE_TOOLS:
+        if rel.startswith(STATE_DIR + "/"):
+            return own_msg
+        if rel in frozen:
+            return frozen_msg % (rel, rel)
+    return None
+
+
 def hook(kind):
     try:
         data = json.load(sys.stdin)
     except Exception:
         return 0
+    if kind == "pre-tool":
+        return _pre_tool(data)
     root = find_root(data.get("cwd"))
     if not root:
         return 0
@@ -1166,42 +1349,6 @@ def hook(kind):
               "Fix them, or set 'Status: draft' and say plainly what is not yet shown."
               % (len(errors), "\n- ".join(errors[:10])), file=sys.stderr)
         return 2
-
-    # pre-tool
-    def deny(reason):
-        print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny",
-                                                  "permissionDecisionReason": "Burhan: " + reason}}))
-        return 0
-
-    tool = data.get("tool_name", "")
-    ti = data.get("tool_input") or {}
-    sealed, fz, opened = st.get("sealed", {}), st.get("freeze"), bool(st.get("evals"))
-    sealed_msg = ("%s is sealed held-out data. It opens once, through `burhan eval -- <frozen evaluation>` "
-                  "after `burhan freeze`. Looking at it earlier would let the result shape the test.")
-    if tool == "Bash":
-        cmd = ti.get("command", "")
-        is_kit = re.search(r"(^|[\s;&|/])burhan(\.py)?\s+(seal|freeze|eval|dry|status|check|verify)\b", cmd) is not None
-        if not opened and not is_kit:
-            for rel in sealed:
-                if _mentions(cmd, rel):
-                    return deny(sealed_msg % rel)
-        if (STATE_DIR + "/state.json") in cmd and re.search(r">|sed\s+-i|\brm\b|\bmv\b|\bcp\b|\btee\b|python", cmd):
-            return deny("the run state is written only by the burhan CLI.")
-        return 0
-    path = ti.get("file_path") or ti.get("notebook_path") or ""
-    rel = run.rel(path) if path else None
-    if not rel:
-        return 0
-    if rel in sealed and (not opened or tool in WRITE_TOOLS):
-        return deny(sealed_msg % rel)
-    if rel.startswith(STATE_DIR + "/held/"):
-        return deny("sealed data is set aside while a rehearsal runs.")
-    if tool in WRITE_TOOLS:
-        if rel.startswith(STATE_DIR + "/"):
-            return deny("the run state is written only by the burhan CLI.")
-        if fz and rel in fz["files"] and not fz["files"][rel].get("unlocked"):
-            return deny("%s is frozen. If it must change, log the deviation first: "
-                        "burhan amend %s --reason '...'. The claim will have to report it." % (rel, rel))
     return 0
 
 

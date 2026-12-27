@@ -2,6 +2,24 @@
 
 ## Unreleased
 
+## 0.1.1
+
+Fixes for lost data and for ways past the hooks, on top of the changes below, which were never
+released on their own.
+
+- **`burhan dry` could delete sealed data for good.** A rehearsal that wrote a file with the name
+  of a sealed file replaced it. The rehearsal's file is now kept as `NAME.from_rehearsal`, the
+  sealed file goes back and is checked against its hash, and the rehearsal fails.
+- **Anything logged while `burhan dry` or `burhan eval` ran was lost.** Commands now take a lock
+  and read the state again before they write it.
+- Two rehearsals cannot run at once, and a rehearsal that died can no longer hide sealed files
+  behind a reused process id.
+- Sealed files are set aside in every rehearsal, also after the evaluation has run.
+- The hook reads a shell command the way a shell does. `burhan status && cat heldout.json`,
+  `cat held*.json`, `grep -r x .` and `cp -r . /tmp` are refused, and so are shell writes to frozen
+  files and to `.burhan/`. The Grep tool is covered. An agent working in a parent folder is held
+  to the same rules.
+
 Implements the Universal Research Algorithm, version 2.4.
 
 - **The Quranic lens is on by default** in `burhan init`; `--lens none` turns it off.
