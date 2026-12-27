@@ -12,6 +12,8 @@ import re
 import shlex
 from pathlib import Path
 
+from .core import holds_run
+
 GLOB_CHARS = re.compile(r"[*?\[]")
 KIT_RE = re.compile(r"^\s*(?:cd\s+[^;&|<>`$()\n]+&&\s*)?(?:\S*python[\d.]*\s+)?(?:\S*/)?burhan(?:\.py)?\s+"
                     r"(?:seal|freeze|eval|dry|status|check|verify)\b[^;&|<>`$()\n]*$")
@@ -241,13 +243,13 @@ def named_paths(cmd, cwd):
     return out
 
 
-def runs_below(top, state_dir, depth=3, limit=2000):
+def runs_below(top, depth=3, limit=2000):
     """Run folders under a folder, for a search or copy that starts above them."""
     found, todo, seen = [], [(Path(top), 0)], 0
     while todo and seen < limit:
         d, n = todo.pop()
         seen += 1
-        if (d / state_dir / "state.json").is_file():
+        if holds_run(d):
             found.append(d)
         if n < depth:
             try:

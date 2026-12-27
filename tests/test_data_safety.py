@@ -1,10 +1,16 @@
 """Nothing the kit does may lose a user's data or a line of the run's record."""
 import json
+import shutil
 import sys
+import tempfile
 import threading
 import time
+from pathlib import Path
+from unittest import mock
 
 from helpers import RunCase
+
+from burhan import core, guard
 
 
 class DataSafety(RunCase):
@@ -128,6 +134,27 @@ class HookBypass(RunCase):
         out = self.hook("pre-tool", cwd=parent, tool_name="Bash",
                         tool_input={"command": "cat %s/heldout.json" % self.dir.name}).stdout
         self.assertIn('"deny"', out)
+
+    def test_a_folder_nobody_may_read_does_not_stop_the_check(self):
+        with tempfile.TemporaryDirectory() as parent:
+            run, locked = Path(parent) / "run", Path(parent) / "locked"
+            shutil.copytree(self.dir, run)
+            locked.mkdir()
+            locked.chmod(0)     # stops nobody who runs the tests as root, so the error is also raised by hand below
+            try:
+                out = self.hook("pre-tool", cwd=parent, tool_name="Bash", tool_input={"command": "cat run/heldout.json"}).stdout
+            finally:
+                locked.chmod(0o700)
+            self.assertIn('"deny"', out)
+            real = Path.is_file
+
+            def refused(path):
+                if "locked" in path.parts:
+                    raise PermissionError(13, "Permission denied")
+                return real(path)
+            with mock.patch.object(Path, "is_file", refused):
+                self.assertEqual(guard.runs_below(parent), [run])
+                self.assertIsNone(core.find_root(locked))
 
     def test_shell_writes_to_frozen_files_and_the_record(self):
         self.dry()

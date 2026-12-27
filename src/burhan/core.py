@@ -76,12 +76,17 @@ def run_files(root):
                 yield path.relative_to(root).as_posix(), path
 
 
+def holds_run(folder):
+    """True when this folder is a run. A folder the user may not open is not one of theirs."""
+    try:
+        return (folder / STATE_DIR / "state.json").is_file()
+    except OSError:
+        return False
+
+
 def find_root(start=None):
     p = Path(start or os.getcwd()).resolve()
-    for d in [p, *p.parents]:
-        if (d / STATE_DIR / "state.json").is_file():
-            return d
-    return None
+    return next((d for d in [p, *p.parents] if holds_run(d)), None)
 
 
 def strip_comments(text):

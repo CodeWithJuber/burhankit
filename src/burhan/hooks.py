@@ -34,7 +34,7 @@ def _runs_in_play(data):
     roots = {find_root(p) for p in places} - {None}
     for top in tops:
         if top not in roots:
-            roots.update(d.resolve() for d in guard.runs_below(top, STATE_DIR))
+            roots.update(d.resolve() for d in guard.runs_below(top))
     return cwd, sorted(roots)
 
 
