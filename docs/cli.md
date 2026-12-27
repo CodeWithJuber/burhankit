@@ -82,8 +82,8 @@ so typing another value does not help.
 
 | Origin | Meaning | In the rendered claim |
 | --- | --- | --- |
-| `eval:1` | Written by evaluation 1, which finished cleanly | nothing added |
-| `stats` | Written by `burhan stats` from numbers typed on the command line | `(from typed numbers)` |
+| `eval:1` | Written by evaluation 1, which finished cleanly | nothing added. `(from an earlier evaluation)` when a later one did not write the file again |
+| `stats` | Written by `burhan stats` | the same as its inputs: nothing for evaluation results, `(from typed numbers)` when a value was typed |
 | `other` | Any other file | `(exploratory)`. It cannot support a verdict |
 
 In `claim.md`, write `{{E1}}` or give a Python format: `{{E1:.2f}}`, `{{E3:.1f}}`.

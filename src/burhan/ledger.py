@@ -148,7 +148,10 @@ def _open_source(run, key, source, soft=None):
 
 
 def file_origin(run, rel, sha, data):
-    """Where a file came from, by the hashes each evaluation left: "eval:N", "stats" or "other"."""
+    """Where a file came from, by the hashes that evaluations and `burhan stats` left: "eval:N", "stats" or "other"."""
+    by_stats = run.state.get("stats_outputs", {}).get(rel)
+    if by_stats == sha:
+        return "stats"
     for e in reversed(run.state.get("evals", [])):
         written = (e.get("outputs") or {}).get(rel)
         if written and written != sha:
@@ -157,7 +160,29 @@ def file_origin(run, rel, sha, data):
         if written:
             clean = e.get("status", "finished") == "finished" and e.get("exit") == 0
             return "eval:%d" % e["n"] if clean else "other"
+    if by_stats:
+        raise ValueError("%s was written by burhan stats and has been changed since. Run burhan stats again" % rel)
     return "stats" if isinstance(data, dict) and {"p_permutation", "p_holm"} & set(data) else "other"
+
+
+def _kinds(run, rel, sha, data):
+    """What the numbers in a file are: measured, earlier (not from the latest evaluation), typed or exploratory."""
+    origin = file_origin(run, rel, sha, data)
+    if origin == "other":
+        return {"exploratory"}
+    if origin.startswith("eval:"):
+        return {"measured" if origin == "eval:%d" % run.state["evals"][-1]["n"] else "earlier"}
+    provenance = data.get("provenance") if isinstance(data, dict) else None
+    out = set()
+    for given in (provenance or {}).get("inputs", {}).values():     # statistics are no better than what went in
+        if given.get("origin") != "file":
+            out.add("typed")
+            continue
+        name, _, now, content = _open_source(run, rel, given["file"])
+        if now != given["sha256"]:
+            raise ValueError("%s was worked out from %s, which has changed since. Run burhan stats again" % (rel, name))
+        out |= _kinds(run, name, now, content)
+    return out or {"typed"}
 
 
 def _source(run, key, e, soft):
@@ -171,6 +196,7 @@ def _source(run, key, e, soft):
         origin = file_origin(run, rel, sha, data)
         if str(e["origin"]).startswith("eval:") and not origin.startswith("eval:"):
             raise ValueError("%s says %s, but %s is not an output of that evaluation" % (key, e["origin"], rel))
+        _kinds(run, rel, sha, data)     # raises when a statistic rests on results that changed
     for part in [x for x in path.split(".") if x]:
         if isinstance(data, list) and re.fullmatch(r"-?\d{1,9}", part) and -len(data) <= int(part) < len(data):
             data = data[int(part)]
@@ -205,8 +231,8 @@ def resolve(run, ledger, key, stack=(), soft=None, _known=None):
     return value
 
 
-def _rests_on(run, ledger, key, seen=None):
-    """What an entry is made from, as {kind: ids}. Kinds: measured, exploratory, typed, constant."""
+def rests_on(run, ledger, key, seen=None):
+    """What an entry is made from, as {kind: ids}. Kinds: measured, earlier, exploratory, typed, constant."""
     seen = {} if seen is None else seen
     if key in seen:
         return {}
@@ -214,14 +240,13 @@ def _rests_on(run, ledger, key, seen=None):
     e = ledger[key]
     if "source" in e:
         rel, _, sha, data = _open_source(run, key, e["source"])
-        origin = file_origin(run, rel, sha, data)
-        return {"measured" if origin.startswith("eval:") else "typed" if origin == "stats" else "exploratory": [key]}
+        return {kind: [key] for kind in _kinds(run, rel, sha, data)}
     names = _names(e["expr"]) if "expr" in e else []
     if not names:
         return {"constant": [key]}
     out = {}
     for name in names:
-        for kind, ids in _rests_on(run, ledger, name, seen).items():
+        for kind, ids in rests_on(run, ledger, name, seen).items():
             out.setdefault(kind, []).extend(ids)
     return out
 
@@ -230,10 +255,11 @@ def label(run, ledger, key):
     """The words that stand beside a number that was not simply measured by the evaluation."""
     if run.legacy:
         return ""
-    on = _rests_on(run, ledger, key)
+    on = rests_on(run, ledger, key)
     if set(on) == {"constant"}:
         return "constant"
-    words = [w for kind, w in (("exploratory", "exploratory"), ("typed", "from typed numbers")) if kind in on]
+    words = [w for kind, w in (("exploratory", "exploratory"), ("typed", "from typed numbers"),
+                               ("earlier", "from an earlier evaluation")) if kind in on]
     if "constant" in on:
         words.append("uses constant " + ", ".join(on["constant"]))
     return "; ".join(words)
@@ -243,13 +269,15 @@ def support_problem(run, ledger, key):
     """Why an entry cannot support a verdict, or None when it can."""
     try:
         resolve(run, ledger, key)
-        on = _rests_on(run, ledger, key)
+        on = rests_on(run, ledger, key)
     except ValueError as e:
         return str(e)
     if "exploratory" in on:
         return "%s is exploratory: %s did not come from a finished evaluation" % (key, ", ".join(on["exploratory"]))
     if "typed" in on:
         return "%s was worked out from typed numbers (%s)" % (key, ", ".join(on["typed"]))
+    if "earlier" in on:
+        return "%s is from an earlier evaluation: the latest one did not write %s" % (key, ", ".join(on["earlier"]))
     if "measured" not in on:
         return "%s is a constant, not a measurement" % key
     return None
@@ -489,7 +517,8 @@ def render_claim(run):
         if "source" in e:
             fp = run.root / e["source"].partition("#")[0]
             src += " (sha256 %s)" % sha256(fp)[:12]
-        what = label(run, ledger, key) or ("evaluation " + e["origin"][5:] if "origin" in e else "computed from evaluation results")
+        what = label(run, ledger, key) or ("evaluation " + e["origin"][5:] if e.get("origin", "").startswith("eval:")
+                                             else "burhan stats on evaluation results" if "source" in e else "computed from evaluation results")
         rows.append("| %s | %s | %s |" % (key, fmt(resolve(run, ledger, key)), src.replace("|", "\\|"))
                     + (" %s |" % what if kind else ""))
     return body.rstrip() + "\n" + "\n".join(rows) + "\n"

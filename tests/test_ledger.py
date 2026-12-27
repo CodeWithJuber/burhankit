@@ -152,6 +152,63 @@ class Stats(Evaluated):
         run = self.run_object()
         self.assertIn("typed", ledger.support_problem(run, ledger.load_ledger(run), "E1"))
 
+    def stats_file(self, name="stats.json", **inputs):
+        """What burhan stats leaves: the result with its inputs, and its hash in the state."""
+        p = self.dir / name
+        p.write_text(json.dumps({"diff": -1.0, "p_permutation": 0.1, "provenance": {"command": "stats compare", "inputs": inputs}}))
+        self.edit_state(stats_outputs={**self.state.get("stats_outputs", {}), name: sha(p)})
+
+    def from_file(self, name, key="a"):
+        return {"origin": "file", "file": name, "key": key, "sha256": sha(self.dir / name), "values": [1.0]}
+
+    def why(self, key):
+        run = self.run_object()
+        led = ledger.load_ledger(run)
+        return ledger.support_problem(run, led, key), ledger.label(run, led, key)
+
+    def test_statistics_on_evaluation_results_count_as_measured(self):
+        self.stats_file(a=self.from_file("results.json"), b=self.from_file("results.json", "b"))
+        self.add("E1", source="stats.json#diff")
+        self.assertEqual(self.entries["E1"]["origin"], "stats")
+        self.assertEqual(self.why("E1"), (None, ""))
+        self.claim(number="{{E1:.1f}}")
+        self.b("render", ok=True)
+        self.assertIn("burhan stats on evaluation results", (self.dir / "claim.rendered.md").read_text())
+
+    def test_statistics_are_no_better_than_their_inputs(self):
+        (self.dir / "notes.json").write_text('{"a": [1.0]}')
+        self.stats_file(a=self.from_file("results.json"), b={"origin": "typed", "values": [2.0]})
+        self.add("E1", source="stats.json#diff")
+        self.assertEqual(self.why("E1")[1], "from typed numbers")
+        self.stats_file("s2.json", a=self.from_file("results.json"), b=self.from_file("notes.json"))
+        self.add("E2", source="s2.json#diff")
+        self.assertEqual(self.why("E2")[1], "exploratory")
+        self.stats_file("s3.json", a=self.from_file("stats.json", "diff"), b=self.from_file("results.json"))
+        self.add("E3", source="s3.json#diff")       # statistics on statistics on a typed number
+        self.assertIn("typed", self.why("E3")[0])
+
+    def test_statistics_on_results_that_changed_since_are_stale(self):
+        self.stats_file(a=self.from_file("results.json"), b=self.from_file("results.json", "b"))
+        self.add("E1", source="stats.json#diff")
+        self.write(a=3.0)
+        self.record_eval(2)
+        with self.assertRaisesRegex(ValueError, "burhan stats again"):
+            self.value("E1")
+
+    def test_a_statistics_file_edited_by_hand_is_refused(self):
+        self.stats_file(a=self.from_file("results.json"), b=self.from_file("results.json", "b"))
+        p = self.dir / "stats.json"
+        p.write_text(p.read_text().replace("0.1", "0.01"))
+        self.assertIn("changed since", self.add("E1", ok=False, source="stats.json#p_permutation").stderr)
+
+    def test_a_result_that_the_latest_evaluation_did_not_write_says_so(self):
+        self.add("E1", source="results.json#a")
+        (self.dir / "other.json").write_text('{"x": 1}')
+        self.record_eval(2, files=["other.json"])
+        problem, words = self.why("E1")
+        self.assertIn("earlier evaluation", problem)
+        self.assertEqual(words, "from an earlier evaluation")
+
 
 class Arithmetic(unittest.TestCase):
     names = {"E1": 2.0, "E2": 8.0, "n": 3, "seeds": [1.0, 2.0, 3.0], "s": "ab", "big": 10 ** 1000, "flag": True}
