@@ -137,6 +137,15 @@ class AttackTests(TreeCase):
         self.assertFalse([name for name in stale if (tree / name).exists()])
         self.passes(tree, "check")
 
+    def test_missing_mirror_or_manifest_needs_generate(self):
+        for name in (".agents/skills/start/SKILL.md", "com.github.copilot/hooks/hooks.json", "plugin.json"):
+            with self.subTest(name):
+                tree = self.copy()
+                (tree / name).unlink()
+                self.refused(tree, "check", "missing", name)
+                self.passes(tree, "generate")
+                self.passes(tree, "check")
+
     def test_edited_source_or_mirror_needs_generate(self):
         for name, stale in ((".agents/skills/start/SKILL.md", ".agents/skills/start/SKILL.md"),
                             ("skills/start/SKILL.md", ".agents/skills/start/SKILL.md"),

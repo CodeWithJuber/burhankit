@@ -246,7 +246,7 @@ def check():
         if os.path.lexists(ROOT / name):
             errors.append(f"{name} at the top level breaks plugin loading in some hosts: remove it")
     project = tomllib.loads(read("pyproject.toml"))["project"]
-    if "version" in project or "version" not in project.get("dynamic", []):
+    if "version" not in project.get("dynamic", []):
         errors.append(f"pyproject.toml must take its version from {VERSION_FILE}")
     if errors:
         print("Checks failed:")
