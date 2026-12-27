@@ -218,7 +218,11 @@ def _held_dir(run):
 
 
 def _rehearsal_lock(run):
-    return FolderLock(_held_dir(run))
+    """The lock lies outside the held folder: Windows does not remove a folder that has an open file in it,
+    and a lock that goes away with its folder leaves a moment in which a second rehearsal can slip in."""
+    path = run.root / STATE_DIR / "rehearsal"
+    path.mkdir(exist_ok=True)
+    return FolderLock(path)
 
 
 def _hold_sealed(run):
@@ -266,12 +270,13 @@ def _release_sealed(run):
             spare = _set_aside(run.root / rel, "from_rehearsal")
             problems.append("the rehearsal wrote %s, which is the name of sealed data. Its file is now %s"
                             % (rel, spare.relative_to(run.root).as_posix()))
-    (held / ".pid").unlink(missing_ok=True)     # written by version 0.1.0
-    for d in sorted([held, *held.rglob("*")], reverse=True):
-        try:
-            d.rmdir()       # only empty folders go; a file that could not be put back stays where it is
-        except OSError:
-            pass
+    try:
+        for old in (".pid", ".lock"):       # written by older versions
+            (held / old).unlink(missing_ok=True)
+        for d in sorted([held, *held.rglob("*")], reverse=True):
+            d.rmdir()
+    except OSError as e:        # the data is back; an empty folder is no reason to fail the rehearsal
+        print("burhan: could not remove %s/held: %s" % (STATE_DIR, e), file=sys.stderr)
     return problems
 
 
@@ -420,8 +425,11 @@ def _settings(words):
 
 def differs_only_in_data(frozen, given, root, files):
     """True when a rehearsal is the frozen evaluation command with, at most, other data arguments."""
+    root = Path(root).resolve()
+
     def tidy(w):
-        return os.path.relpath(os.path.join(root, w), root) if os.path.isfile(os.path.join(root, w)) else w
+        p = Path(os.path.normpath(root / w))
+        return p.relative_to(root).as_posix() if p.is_file() and p.is_relative_to(root) else w
     frozen, given = [tidy(w) for w in frozen], [tidy(w) for w in given]
     script = next((n for n, w in enumerate(frozen) if w in files), 0) + 1
     return frozen[:script] == given[:script] and _settings(frozen[script:]) == _settings(given[script:])
@@ -455,7 +463,6 @@ def cmd_dry(args):
         if bad:
             die("put the sealed data in order first.\n  - " + "\n  - ".join(bad))
     shas = _frozen_shas(run, files)
-    _held_dir(run).mkdir(exist_ok=True)
     rehearsal = _rehearsal_lock(run)
     if not rehearsal.take(wait=False):
         die("a rehearsal is already running in this run")

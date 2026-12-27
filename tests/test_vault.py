@@ -109,8 +109,11 @@ class Closed(VaultCase):
     @unittest.skipUnless(shutil.which("git"), "needs git")
     def test_the_vault_stays_out_of_git(self):
         self.seal()
-        self.shell("git init -q . && git add -A")
-        listed = self.shell("git ls-files")
+        def git(*args):
+            return subprocess.run(["git", *args], cwd=self.dir, capture_output=True, text=True, check=True).stdout
+        git("init", "-q", ".")
+        git("add", "-A")
+        listed = git("ls-files")
         self.assertIn(".burhan/state.json", listed)
         self.assertNotIn("vault", listed)
 
@@ -298,6 +301,79 @@ class Rehearsing(VaultCase):
         real = (self.dir / "heldout.json").read_bytes()
         self.b("dry", "--", sys.executable, "evaluate.py", ok=False)
         self.assertEqual((self.dir / "heldout.json").read_bytes(), real)
+
+    def hold_and_release(self):
+        """A rehearsal, then the clean-up after one that died. Yields after each, with the handles that were
+        open in the held folder when it was removed. Windows does not remove a folder with an open file in it."""
+        held, rmdir, open_in_it = self.dir / ".burhan" / "held", os.rmdir, []
+        take, locks = core.FolderLock.take, []
+
+        def taken(lock, wait=True):
+            locks.append(lock)
+            return take(lock, wait)
+
+        def command(*args):
+            try:
+                cli.main([*args[:1], "--dir", str(self.dir), *args[1:]])
+            finally:
+                for lock in locks:      # the end of the process would do this
+                    lock.drop()
+
+        def watched(path, *args, **kw):
+            for fd in Path("/proc/self/fd").iterdir() if Path("/proc/self/fd").is_dir() else ():
+                try:
+                    where = Path(os.readlink(fd))
+                except OSError:
+                    continue
+                if Path(path) in (where, *where.parents):
+                    open_in_it.append(where)
+            return rmdir(path, *args, **kw)
+        with mock.patch("os.rmdir", watched), mock.patch.object(core.FolderLock, "take", taken), redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
+            with self.assertRaises(SystemExit) as done:
+                command("dry", "--", sys.executable, "evaluate.py", "dev.json")
+            self.assertEqual(done.exception.code, 0)
+            yield held, open_in_it
+            held.mkdir()
+            (held / "train.csv").write_text("data")
+            (held / ".lock").write_text("")         # left by an older version on Windows
+            self.edit_state(sealed={**self.state["sealed"], "train.csv": core.sha256(held / "train.csv")})
+            command("status")
+            yield held, open_in_it
+            self.assertEqual((self.dir / "train.csv").read_text(), "data")
+
+    def test_the_held_folder_is_gone_after_a_rehearsal(self):
+        self.gates()
+        self.seal("heldout.json")
+        for held, open_in_it in self.hold_and_release():
+            self.assertFalse(held.exists())
+            self.assertEqual(open_in_it, [])
+
+    @unittest.skipIf(os.name == "nt", "imitates Windows")
+    def test_the_held_folder_is_gone_where_a_lock_is_a_file(self):
+        self.gates()
+        self.seal("heldout.json")
+        locks = mock.Mock(LK_LOCK=1, LK_NBLCK=2)
+        with mock.patch.object(core, "fcntl", None), mock.patch.object(core, "msvcrt", locks, create=True):
+            for held, open_in_it in self.hold_and_release():
+                self.assertFalse(held.exists())
+                self.assertEqual(open_in_it, [])
+
+    def test_a_held_folder_that_cannot_be_removed_is_not_hidden(self):
+        self.gates()
+        self.seal("heldout.json")
+        err = io.StringIO()
+        with mock.patch("os.rmdir", side_effect=OSError("in use")), redirect_stdout(io.StringIO()), redirect_stderr(err):
+            with self.assertRaises(SystemExit) as done:
+                cli.main(["dry", "--dir", str(self.dir), "--", sys.executable, "evaluate.py", "dev.json"])
+        self.assertEqual(done.exception.code, 0)        # the rehearsal itself was clean
+        self.assertIn("could not remove", err.getvalue())
+        self.assertIn("in use", err.getvalue())
+
+    def test_a_program_outside_the_run_folder_is_left_as_it_is(self):
+        """On Windows it can be on another drive, where no relative path exists."""
+        with mock.patch("os.path.relpath", side_effect=ValueError("path is on mount 'C:', start on mount 'D:'")):
+            self.assertTrue(sealed.differs_only_in_data([sys.executable, "evaluate.py"], [sys.executable, "./evaluate.py", "dev.json"],
+                                                        self.dir, ["evaluate.py"]))
 
     def test_only_data_arguments_may_differ_from_the_evaluation_command(self):
         def same(frozen, given):
