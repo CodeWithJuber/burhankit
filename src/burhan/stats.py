@@ -509,19 +509,25 @@ def _inputs(args, names, run):
 
 
 def _check_target(run, out, sources):
-    """The name --out has inside the run, or None outside it. Refuses to write over anything it did not write."""
+    """The name --out has inside the run, or None outside it. Refuses to write over anything `burhan stats` did not write."""
     path = Path(out).resolve()
     if path in [Path(s.partition("#")[0]).resolve() for s in sources or ()]:
         raise ValueError("--out would overwrite an input: %s" % out)
-    rel = run.rel(path) if run else None
-    if rel is None:
-        return None
-    st = run.state
-    if rel.startswith(STATE_DIR + "/") or rel in st.get("sealed", {}) or rel in (st.get("freeze") or {}).get("files", {}):
+    rel, st = run.rel(path) if run else None, run.state if run else {}
+    if rel and (rel.startswith(STATE_DIR + "/") or rel in st.get("sealed", {}) or rel in (st.get("freeze") or {}).get("files", {})):
         raise ValueError("%s is protected in this run: choose another name for --out" % rel)
-    if path.exists() and rel not in st.get("stats_outputs", {}):
-        raise ValueError("%s exists and was not written by burhan stats: choose another name for --out" % rel)
+    if path.exists() and not (_own_file(path) and (not rel or rel in st.get("stats_outputs", {}))):
+        raise ValueError("%s exists and was not written by burhan stats: choose another name for --out" % (rel or out))
     return rel
+
+
+def _own_file(path):
+    """Does the file say that `burhan stats` wrote it? Outside a run there is no other record of that."""
+    try:
+        made = json.loads(path.read_text(encoding="utf-8"))["provenance"]
+        return made["tool"].startswith("burhan ") and made["command"].startswith("stats ")
+    except (OSError, ValueError, TypeError, KeyError, AttributeError, RecursionError):
+        return False
 
 
 def cmd_stats(args):
