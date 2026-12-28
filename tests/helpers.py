@@ -176,6 +176,12 @@ class RunCase(unittest.TestCase):
         (self.dir / report).write_text(text)
         self.b("verify", "record", "--by", "v", "--result", result, "--independent", "--report", report, ok=True)
 
+    def g3(self):
+        """A fresh search after the verification, and the last gate."""
+        with open(self.dir / "novelty.md", "a") as f:
+            f.write("| 11 | 2026-02-01 | web | fresh search | nothing found | open |\n")
+        self.b("gate", "g3", ok=True)
+
     @property
     def state(self):
         return json.loads((self.dir / ".burhan" / "state.json").read_text())

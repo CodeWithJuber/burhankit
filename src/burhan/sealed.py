@@ -480,12 +480,12 @@ def cmd_dry(args):
     code = proc.returncode or (1 if found else 0)
     dries = st.setdefault("dry", [])
     n = len(dries) + 1
-    logp = run.root / STATE_DIR / ("dry_%d.log" % n)
+    logp = run.root / STATE_DIR / ("dry_%d.txt" % n)
     logp.write_text(proc.stdout + ("\n--- stderr ---\n" + proc.stderr if proc.stderr else ""), encoding="utf-8")
     sys.stdout.write(proc.stdout[-6000:])
     sys.stderr.write(proc.stderr[-3000:])
     entry = {"n": n, "time": now(), "cmd": cmd, "exit": code, "files": shas,
-             "seconds": round(time.time() - t0, 1), "log": "%s/dry_%d.log" % (STATE_DIR, n)}
+             "seconds": round(time.time() - t0, 1), "log": "%s/dry_%d.txt" % (STATE_DIR, n)}
     dries.append(entry)
     run.save()
     run.log("dry", **entry)

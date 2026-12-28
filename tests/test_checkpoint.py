@@ -342,7 +342,7 @@ class AfterAKill(Base):
         p.wait()
         out = self.says("evaluation #1 began at", "recover")
         for words in ("was killed before it ended", "It stays on record", "no verdict can rest on it", "may be incomplete: results.json",
-                      ".burhan/eval_1.log", "Safe to do next: "):
+                      ".burhan/eval_1.txt", "Safe to do next: "):
             self.assertIn(words, out)
         self.assertNotIn("heldout.json", out)
         self.assertEqual([e["status"] for e in self.state["evals"]], ["interrupted"])

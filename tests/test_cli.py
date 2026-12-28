@@ -92,12 +92,13 @@ class Flow(RunCase):
         self.verify()
         req = (self.dir / "verification_request.md").read_text()
         self.assertLess(req.index("- M1: FAIL"), req.index("- S1: PASS"))   # failed tests first
+        r = self.b("promote", "independently_checked", ok=False)
+        self.assertIn("gate G3 has not passed", r.stdout)
+        self.b("promote", "claimed", ok=True)             # the status that was typed by hand goes back
+        self.b("gate", "g3", ok=False)                    # no fresh search yet
+        self.g3()
         self.b("promote", "independently_checked", ok=True)
         self.b("check", ok=True)
-        self.b("gate", "g3", ok=False)                    # no fresh search yet
-        with open(self.dir / "novelty.md", "a") as f:
-            f.write("| 11 | d | web | fresh search | nothing found | open |\n")
-        self.b("gate", "g3", ok=True)
 
     def test_assumptions_and_sources_must_be_accounted_for(self):
         self.to_verdicts()
@@ -195,13 +196,13 @@ class Flow(RunCase):
         self.b("check", ok=True)
         self.assertIn("lens lines:", self.b("status", ok=True).stdout)
         self.verify()
-        self.claim(status="independently_checked")
-        self.b("check", ok=True)
         with open(self.dir / "novelty.md", "a") as f:
             f.write("| 11 | d | web | fresh search | nothing found | open |\n")
         self.assertIn("no lens line for G3", self.b("gate", "g3", ok=False).stdout)
         self.full_lens_line("G3")
         self.b("gate", "g3", ok=True)
+        self.claim(status="independently_checked")
+        self.b("check", ok=True)
 
     def test_with_a_lens_g1_and_g2_need_their_line_at_the_gate(self):
         self.b("init", "--lens", "quranic", ok=True)
