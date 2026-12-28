@@ -391,10 +391,10 @@ _IN_SCHEMA_2 = _patterns(r"^\W*Status\W.*$", r"(?i)\b(?:arxiv|doi):\s?\S+", r"\[
 # citation. "Llama 2000 prompts" and "Of 2000, most" hold a count. The first group stays.
 _YEAR = r"(?:1[5-9]|20)\d\d[a-z]?"
 _NAME = (r"\b(?!(?:In|Of|On|At|By|For|From|With|Over|After|Before|Since|Until|All|The|These|About|Around|Nearly|Only|Some|Total|Overall"
-         r"|Than|Under|To|And|Or|But|If|When|While|As|Then|We|It)\b)[^\W\d_a-z][^\W\d_]+(?:['\u2019-][^\W\d_]+)*[*_]*")
+         r"|Than|Under|To|And|Or|But|If|When|While|As|Then|We|It)\b)[^\W\d_a-z][^\W\d_]+(?:['\u2019-][^\W\d_]+){0,3}[*_]*")
 _CITED = _patterns(
     r"(\bet al\b\.?[*_]*,? [(\[]?)%s(?:, %s)*(?![\w%%]|[.,]\d)" % (_YEAR, _YEAR),
-    r"(%s,? [(\[]?)%s(?=[)\]]|;[^()\[\]\n]*[)\]]| (?:show(?:s|ed)?|finds?|found|report(?:s|ed)?|suggest(?:s|ed)?"
+    r"(%s,? [(\[]?)%s(?=[)\]]|;[^()\[\]\n]{0,500}[)\]]| (?:show(?:s|ed)?|finds?|found|report(?:s|ed)?|suggest(?:s|ed)?"
     r"|(?:propos|introduc|argu|us|describ|prov|observ|defin|demonstrat)(?:e|es|ed)|gives?|gave|is|was|has|had|did)\b)" % (_NAME, _YEAR),
     r"(%s(?:, | [(\[]))%s(?=,\s[^\W\d]|\.(?!\S))" % (_NAME, _YEAR),
     r"(\b(?:and|&) %s )%s(?=\.(?!\S))" % (_NAME, _YEAR))
@@ -590,9 +590,9 @@ def outside_sections(text, known):
             here = heads[n]
             if here and here not in known:
                 out[here] = ("section '%s' is not one of the claim's sections, so nothing checks it. Move its text to one that is: %s"
-                             % (here, ", ".join(known)))
+                             % (here[:60], ", ".join(known)))
             continue
-        words = re.sub(r"!\[[^\]]*\](?:\([^)]*\)|\[[^\]]*\])|<[^>]*>", "", line)
+        words = re.sub(r"!\[[^\]]*\](?:\([^)]*\)|\[[^\]]*\])|<[^<>]*>", "", line)
         words = re.sub(r"\[\s*\]\([^)]*\)", "", words)       # the link around an image
         if here in ("", "Layers") and here not in out and n not in status and re.search(r"\w", words):
             out[here] = ("text %s stands in no section, so nothing checks it: '%s'. Move it to one, for example to Scope"
