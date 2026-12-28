@@ -4,7 +4,7 @@ from __future__ import annotations
 from . import contract, recurse, review
 from .core import STATUS_LADDER, _status_lines, claim_status, die, get_run, now, rules_file, with_status
 from .ledger import render_claim
-from .lens import lens_done, lens_on
+from .lens import lens_done, lens_first, lens_on
 from .integrity import (HUMAN_LEVELS, _needs_rehearsal, eval_problem, human_review, last_eval, run_checks,
                         stale_verdicts, stale_verification, subject_sha)
 
@@ -50,6 +50,10 @@ def cmd_status(args):
 
 
 def next_step(run):
+    return lens_first(run, _next_step(run))
+
+
+def _next_step(run):
     st = run.state
     decide = "a person decides, in their own terminal: burhan review approve|reject %s"
     if review.stopped(run) and run.gated and not run.legacy:
@@ -82,6 +86,8 @@ def next_step(run):
     errors, _ = run_checks(run)
     if errors and set(errors) <= set(review.problems(run)) and review.pending(run):
         return decide % " / ".join(review.pending(run))
+    if errors and all(e.startswith("no lens line for ") for e in errors):
+        return "write what the lens led to: " + errors[0]
     if errors:
         return "write claim.md from the ledger, then burhan check (%d problems now)" % len(errors)
     cp = run.root / "claim.md"

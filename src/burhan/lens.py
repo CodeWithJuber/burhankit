@@ -50,9 +50,22 @@ def lens_errors(run, status_idx):
     if not lens_on(run):
         return []
     done = lens_done(run)
-    return ["no lens line for %s (burhan lens %s --passage ... --source ... --action ..., or --skip REASON%s)"
-            % (s, "S0" if s == ROOT else s, "" if s != "stuck" else "; a stuck point cannot be skipped")
-            for s in lens_required(run, status_idx) if s not in done]
+    return ["no lens line for %s (%s)" % (s, _how(s)) for s in lens_required(run, status_idx) if s not in done]
+
+
+def _how(state):
+    """The command that writes the missing line."""
+    if state == "stuck":
+        return "burhan lens stuck --at STATE --passage ... --source ... --action ...; a stuck point cannot be skipped"
+    return "burhan lens %s --passage ... --source ... --action ..., or --skip REASON" % ("S0" if state == ROOT else state)
+
+
+def lens_first(run, step):
+    """The next step, with the lens line that its command would refuse to go on without."""
+    m = re.search(r"\bburhan gate (g[123])\b", step)
+    if m and lens_on(run) and m.group(1).upper() not in lens_done(run) and (run.gated or m.group(1) == "g3"):
+        return "%s. That gate needs its lens line first: %s" % (step, _how(m.group(1).upper()))
+    return step
 
 
 def _plain(text):
