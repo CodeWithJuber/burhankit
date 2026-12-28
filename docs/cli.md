@@ -8,20 +8,21 @@ Each line there carries the hash of the line before it, and the last hash is kep
 This makes the log tamper-evident, not tamper-proof: someone who rewrites the log and the state
 together leaves no trace here.
 
-Runs started by this version have `"schema": 2` in `.burhan/state.json`. Older runs still pass
-`burhan check`. What a new run treats as an error is a warning there, and their status stays at
-`claimed` until they run an evaluation that leaves a manifest.
+Runs started by this version have `"schema": 3` in `.burhan/state.json`. Older runs still open. What
+came with schema 3 is a warning in a run with schema 2, which version 0.2.0 wrote. In a run from before
+that, everything a new run treats as an error is a warning, and its status stays at `claimed` until it
+runs an evaluation that leaves a manifest.
 
 | Command | What it does |
 | --- | --- |
 | `burhan init [DIR] --type T --mode M --lens L` | Start a run: `card.md`, `novelty.md`, `claim.md`, `evidence.json`, `AGENTS.md`, and `lens.md`. The lens is `quranic` by default; `--lens none` turns it off. A project that already has an `AGENTS.md` keeps it: the rules go to `AGENTS.burhan.md`, and one line is added that points there |
 | `burhan status` | Rules file, gates, freeze, verdicts, what is stale, open assumptions, deviations, verification, next step |
 | `burhan promote LEVEL` | Check the proof for a status level, record it, and write the Status line in `claim.md` |
-| `burhan gate g1 --verdict new\|open\|variant\|known [--provisional]` | Novelty gate. Needs 10 different searches (3 in light mode), each with a date and the place searched. The same query twice counts once. `--provisional` says the coverage was limited, and the claim must then use that word. A lower `--min-searches` also needs `--provisional` |
+| `burhan gate g1 --verdict new\|open\|variant\|known [--provisional] [--reason "..."]` | Novelty gate. Needs 10 different searches (3 in light mode), each with a date and the place searched. The same query twice counts once. `--provisional` says the coverage was limited, and the claim must then use that word. A lower `--min-searches` also needs `--provisional`. When a row's verdict says "known", `--verdict new` needs `--reason`, and the reason is recorded |
 | `burhan gate g2 --scores N,S,G,M,F --by NAME [--standard "..."]` | Worth gate. Pass at 7 or more, no zero on novelty or significance. After more than five returns from G1 or G2 the run stops until a person records a decision |
 | `burhan gate g3` | After the verification and before a status above `claimed`: all checks, a verifier's `confirmed`, a fresh search |
 | `burhan assume add "..."` / `resolve ID --how measured\|sourced\|dropped --evidence "..." [--covers "..."]` / `list` | The assumptions log. `--how measured` needs `--covers`: the cases the measurement covered |
-| `burhan source add URL` | Log a source you opened |
+| `burhan source add URL` | Log a source you opened: a web address, `arXiv:2401.12345` or `doi:10.1000/182` |
 | `burhan lens STATE --passage P --source "translation; tafsir" --action "..."` or `--skip REASON` | Record the lens line for a state. `--passage` takes `S:V`, `S:V-V` or a hadith collection and number; a verse that does not exist is refused. `--skip` takes a full sentence. `burhan lens stuck --at STATE ...` records a stuck point, which cannot be skipped. Turns the Quranic lens on if the run has none |
 | `burhan adjust --at STATE --change "..." --step +10\|+20\|-10\|half\|jump [--before G] [--after G] [--why "..."]` | Record one small change to the approach, at any state; say in `--change` what changed. The number is a label for its size (10 is also written as 36°). A `jump` makes a stuck lens line required |
 | `burhan seal FILE... [--reason TEXT]` | Move held-out data into the vault until the frozen evaluation. Records how long each file existed before sealing. After the freeze, new or changed data needs `--reason` and is a deviation. After an evaluation nothing can be sealed |
@@ -34,7 +35,7 @@ Runs started by this version have `"schema": 2` in `.burhan/state.json`. Older r
 | `burhan verdict ID pass\|fail --manual "how"` | Math and review runs only: a verdict judged by hand. It is labelled, and cannot carry a status above `claimed` without an independent verifier's report |
 | `burhan failures` | Write one line under "What failed" in `claim.md` for each failed test, and for each evaluation that was run again before every test was judged on it |
 | `burhan evidence add ID --source file.json#key.path` | A number read from a JSON file inside the run folder. The entry keeps the file's hash and where it came from. When the file changes, the entry stops working until it is recorded again; a result edited after its evaluation is refused |
-| `burhan evidence add ID --expr "100 * (1 - E1 / E2)"` | A number computed from other ledger entries. It may start with a minus sign. Numbers only, up to 500 characters |
+| `burhan evidence add ID --expr "100 * (1 - E1 / E2)"` | A number computed from other ledger entries. It may start with a minus sign. Numbers only, up to 500 characters. A number typed into it is named beside the result |
 | `burhan evidence add ID --const 3` | A number that was chosen: a seed count, a size, a limit. The claim says "constant" beside it |
 | `burhan evidence show` | Every ledger entry with its current value |
 | `burhan render` | Write `claim.rendered.md` with numbers filled in and a provenance table. When the claim or a number changes, `burhan check` asks for it again. A number that the evaluation did not measure carries a word beside it: `(constant)`, `(exploratory)`, `(from typed numbers)` |
@@ -363,7 +364,8 @@ are compared. With one small public model, the same held-out half gave precision
 ```
 
 Add entries with `burhan evidence add`, not by hand: it fills in `sha` and `origin`. Sources are
-JSON files inside the run folder; the path after `#` uses dots, with numbers for list positions.
+JSON files inside the run folder; the path after `#` uses dots, with numbers for list positions. It must
+lead to one number or to true/false. `null`, text, a list and an object are refused.
 Expressions allow `+ - * / **` on numbers, lists, and `min max abs round sum len mean median
 stdev sqrt`. Nothing else is evaluated. Text, NaN and infinity are refused, and so are sizes that
 would hang the tool.
@@ -377,14 +379,43 @@ so typing another value does not help.
 | `stats` | Written by `burhan stats` | the same as its inputs: nothing for evaluation results, `(from typed numbers)` when a value was typed |
 | `other` | Any other file | `(exploratory)`. It cannot support a verdict |
 
-In `claim.md`, write `{{E1}}` or give a Python format: `{{E1:.2f}}`, `{{E3:.1f}}`.
+An entry that a constant went into says `(uses constant C1)`. An expression with a number typed into it
+says `(uses the typed number 9.0)`. 0, 1, 2, 100 and an exponent only scale or compare, so they are not
+named, and a typed baseline of exactly 1, 2 or 100 does not show. An entry with a typed number or a constant passes
+a test on its own only when the problem card names that number. So a conversion such as `E1 / 1000` needs
+the 1000 on the card, or a script that writes the value in the unit you want.
 
-Every typed number in the claim is an error: counts (`95 out of 100`), units (`400ms`, `3.2x`),
-ranges, and numbers in code spans too. A result goes in with `--source`, a chosen number with
-`--const`. Left alone: ids such as S1, E3 or D1, ISO dates, headings, link targets, list numbers, and
-names such as `v2.3` or `ResNet-50`. Numbers written as words are not checked, because "one" and
-"two" are mostly ordinary prose. In runs from before version 0.2 only decimals and percentages are
-errors, and `--strict-numbers` turns the rest on.
+In `claim.md`, write `{{E1}}` or give a Python format: `{{E1:.2f}}`, `{{E3:.1f}}`. `burhan check` warns
+when a number under Claim or Measured carries one of the words above.
+
+### Numbers typed in the claim
+
+Every typed number in the claim is an error: counts (`95 out of 100`), units (`400ms`, `3.2x`, `x10`),
+ranges, numbers in code spans, and numbers written against a word for a result (`ACC93.4`, `gain-25`). A
+result goes in with `--source`, a chosen number with `--const`.
+
+Left alone:
+
+- ids such as S1, E3 or D1, ISO dates, link targets, list numbers, and the number of a heading, as in "Claim 2"
+- names such as `v2.3`, `ResNet-50`, `SHA256` or `CI95`, and file names
+- `[1]` and `[2]` when the text counts from 1, or when a line `[2]:` says what it points at
+- the year of a citation: `Smith et al., 2023`, `(Smith, 2023)`, `[Smith 2023]`, `Smith 2023 shows`
+
+Still missed:
+
+- numbers written as words, because "one" and "two" are mostly ordinary prose
+- digits against a word the tool does not know as a result: `MMLU83.2`, `N100`, `Model X2`
+- one digit against such a word, or a whole number after `_`: `gain-5`, `acc_95`. These are mostly names
+- `x2` in a text that also has `x0` or `x1`, unless a word such as "faster" follows
+- `#95`, and a small number at the end of the title: `# Accuracy 5`
+- a count between 1500 and 2099 that is set like the year of a citation: `Baseline, 2000, seeds`
+
+Flagged although it may be no result: a year in a sentence (`in 2023`, `the Smith 2023 method`), a version after
+a space (`Python 3.11`), `recall@10`, a lone `x2`. Write `(Smith, 2023)`, `python3.11`, `x_2`, or put the number in with
+`--const`.
+
+In a run with schema 2, what only the newer rule finds is a warning. In runs from before version 0.2 only
+decimals and percentages are errors, and `--strict-numbers` turns the rest on.
 
 ## Statistics
 
@@ -476,7 +507,8 @@ It needs the same items, in the same order, for every seed on both sides. Use `-
 
 `--out FILE` saves the result with a `provenance` block: the exact input values, where each came from,
 the method, the random seed and the tool version. An input is either `typed`, or `file` with its name,
-key and sha256. Inside a run the file must not replace anything `burhan stats` did not write, its inputs
+key and sha256. The file must not replace anything `burhan stats` did not write, in a run or outside
+one. Inside a run its inputs
 must be files in the run folder, and its hash is recorded in the run state.
 
 ## What `burhan check` checks
@@ -487,11 +519,13 @@ A verdict for every test, and none of them stale. Claim has one readable status 
 required section. "What failed" holds exactly the lines `burhan failures` writes. A warning for each
 verdict that no rule decided, with its numbers and the test's words, and for a kill test that failed. Every statement
 under Claim and Measured ends with the tests it rests on, like `[tests: S1, K1]`, and none of
-those is unknown, failed, missing or stale. No typed numbers. Every placeholder
+those is unknown, failed, missing or stale. No text above the first section or directly under Layers, except
+the status line, comments and images, and no section that the claim template does not have. No typed
+numbers, and a warning for a number under Claim or Measured that was not simply measured. Every placeholder
 resolves, and no `{{` is left over. The word "provisional" when G1 was provisional, and no more than
 five returns from G1 or G2 without a person's decision. With recorded hypotheses: the checks under
 "Hypotheses and the graph". Open assumptions listed under Conjecture or Open. Every
-deviation id reported. Every
+deviation id reported. Every cited arXiv number and DOI, and every
 cited link logged as opened, in full and outside comments. Status recorded by `burhan promote`,
 with its proof still in place. No evaluation that ran here is missing from the state. With a lens: a recorded lens line (or written skip) for the root question
 (S0 or S1), for each gate, and for a stuck point when a test failed or a `jump` was made. `burhan gate g1`, `g2` and

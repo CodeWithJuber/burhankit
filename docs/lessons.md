@@ -70,8 +70,8 @@ numbers did not fully hold.
 ## Version 2.3 in this kit
 
 The kit turns the rules a machine can check into commands, hooks and checks, and adds:
-numbers enter a claim only through a ledger, and an assumptions log that caps a claim at
-conjecture while anything it rests on is unresolved.
+numbers enter a claim only through a ledger, and an assumptions log whose open entries the claim
+must list under Conjecture or Open.
 
 ## Version 2.4: the first run made with this kit
 
@@ -123,6 +123,14 @@ not by a run that went wrong.
 | Sealed files stayed readable in their place. One `cat data/*` opened them, and only the hook stood in the way | Sealed data moves into the vault until the evaluation. The hook is the second guard, not the only one |
 | A result file could be edited after the evaluation, and a typed value could enter as `--const` or through `burhan stats`. Neither showed in the claim | A ledger entry keeps the hash and the origin of its file, and the claim says beside the number what it is |
 | Only typed decimals and percentages were found. `95 out of 100`, `400ms` and a number in a code span passed | Every typed number in the claim is an error; a chosen number goes in with `--const` |
+| `x10 faster`, `ACC93.4`, `[95]` and a line that began with "Status quo" hid their numbers, and `Smith et al., 2023` was refused | The number check was written again against a list of 64 sentences, half with numbers to find and half without |
+| A key that held `null` became evidence: `E1 = None` | A source holds a number or true/false |
+| The baseline was typed into the expression, `100 * (1 - E2 / 9.0)`, and the result passed as measured | The claim names the typed number, and no test passes on it alone unless the card names it |
+| "All tests passed" stood under the title, in no section, and an invented arXiv number stood under Scope. The check passed | The claim has fixed sections, and every link, arXiv number and DOI must be in the source log |
+| A chosen number under Claim was marked only on the rendered page | The check warns too |
+| Ten rows said "known", and the gate passed with "new" | `new` needs a reason when a row says "known" |
+| `burhan stats --out notes.md` replaced a file of notes when it ran outside a run | It replaces only files that `burhan stats` wrote |
+| The quick start in the README stopped at its first gate | A test runs the quick start word for word |
 | A rehearsal only had to name the script, so another command could stand in for the evaluation | The rehearsal is the command on the card. Only its data arguments may differ |
 | Ten copies of one query passed the novelty gate, and a provisional pass was not visible in the claim | Different queries are counted, and the claim says "provisional" |
 | The loop from the gates back to the problem had no end | After five returns the run stops until a person decides |

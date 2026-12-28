@@ -3,7 +3,8 @@
 Status: draft
 <!-- draft | claimed | machine_checked | independently_checked | human_explained | peer_reviewed | accepted
 Do not type a status: `burhan promote LEVEL` checks its proof and writes the line above.
-Measured numbers are never typed. Add them to evidence.json and write {{E1}} or {{E1:.1f}} here. -->
+Measured numbers are never typed. Add them to evidence.json and write {{E1}} or {{E1:.1f}} here.
+Write only under the headings below. Text above them or under another heading is refused. -->
 
 ## What failed
 <!-- `burhan failures` writes one line here for every failed test and fired kill test, and nothing else
@@ -14,7 +15,7 @@ belongs here. Say why a test failed, with its numbers, under Inference. -->
 rests on, like [tests: S1, K1]. A test that failed, has no verdict or is out of date cannot carry one. -->
 
 ## Scope
-<!-- The conditions tested. The claim reaches no further. -->
+<!-- The conditions tested. The claim reaches no further. A method pilot or a validation run says so here. -->
 
 ## Layers
 

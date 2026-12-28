@@ -10,6 +10,17 @@
   `burhan promote machine_checked`. A run that was raised without it fails its check until `burhan gate g3` passes.
 - `burhan freeze` also freezes the Python files in the run folder that a frozen file imports. A rehearsal from before this
   version has to be run again when there are any.
+- New runs have `"schema": 3`. What the next four points refuse is at most a warning in a run that an earlier version
+  started. Such a run keeps its verdicts and its rendered claim.
+- `claim.md` holds only the sections of its template. Text above the first one, directly under Layers or in another section is
+  refused. The status line, comments and images may stand above the first section.
+- An arXiv number or a DOI in the claim must be in the source log, like a link.
+- A ledger entry from a file holds a number or true/false. `null`, text, lists and objects are refused. Give the path of one
+  value, `results.json#seeds.2`. Such an entry can no longer be added to an older run either, unless it is from before 0.2.
+- A number typed into an expression, other than 0, 1, 2, 100 and an exponent, is named beside the result. Such an entry, or
+  one that uses a constant, cannot pass a test on its own unless the card names that number.
+- `burhan stats --out FILE` replaces a file only when `burhan stats` wrote it, outside a run too.
+- `burhan gate g1 --verdict new` needs `--reason` when a row of `novelty.md` says "known".
 
 ### Evidence
 
@@ -25,6 +36,16 @@
 - `burhan check` warns about a kill test that failed, and the request opens with it. The request also lists assumptions
   resolved as sourced or dropped, and earlier verifications.
 - New logs of evaluations and rehearsals end in `.txt`, because `*.log` is often kept out of git. Old ones keep working.
+- More typed numbers are found: `x10 faster`, `x2`, `gain-25`, `ACC93.4`, `error1.5`, a lone `[95]`, a count in the title, and
+  lines that begin with "Status". Citation years pass: `Smith et al., 2023`, `(Lee, 2024)`, `[Smith 2023]`. `docs/cli.md`
+  says what is still missed.
+- `burhan check` warns about numbers under Claim and Measured that the evaluation did not simply measure.
+
+### Getting started
+
+- The quick start in the README is one whole run that works as it stands. A test runs it.
+- `burhan status` names the lens line that the next gate needs. The message for a stuck point shows `--at` and no longer
+  offers `--skip`.
 
 ## 0.2.0
 
