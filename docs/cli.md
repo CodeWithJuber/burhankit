@@ -38,7 +38,7 @@ Runs started by this version have `"schema": 2` in `.burhan/state.json`. Older r
 | `burhan evidence add ID --const 3` | A number that was chosen: a seed count, a size, a limit. The claim says "constant" beside it |
 | `burhan evidence show` | Every ledger entry with its current value |
 | `burhan render` | Write `claim.rendered.md` with numbers filled in and a provenance table. When the claim or a number changes, `burhan check` asks for it again. A number that the evaluation did not measure carries a word beside it: `(constant)`, `(exploratory)`, `(from typed numbers)` |
-| `burhan check [--strict-numbers] [--unless-draft]` | Run every machine check. Exit code 1 on any failure. `--unless-draft` says nothing while the claim is a draft, for git hooks |
+| `burhan check [--strict-numbers] [--unless-draft] [--without-data]` | Run every machine check. Exit code 1 on any failure. `--unless-draft` says nothing while the claim is a draft, for git hooks. `--without-data` is for CI: a sealed file that is not in the checkout is a warning, and the output says that it was not checked |
 | `burhan verify pack` | Write `verification_request.md`: failed tests first, then deviations and what changed since the freeze |
 | `burhan verify record --by NAME --result confirmed\|partly\|refuted [--independent] [--report FILE]` | Record the verifier's outcome. `--independent` needs the report, a file in the run folder; its hash is stored |
 | `burhan hypothesis add "..." [--keep-both REASON]` | Record a hypothesis as `H1`, `H2` ... One that is close to a recorded one is refused until you say why both are needed |
@@ -129,8 +129,14 @@ What this does and does not do:
   unpack the vault. The agent hooks refuse commands that name it, and no hook sees everything.
 - It removes one file. Copies elsewhere, other names of the same file (hard links) and versions in git
   history stay as they are.
-- The vault has its own `.gitignore`, so sealed data does not reach a repository through it. Keep your
-  own backup of data you cannot get again.
+- The vault has its own `.gitignore`, so sealed data does not reach a repository through it. Until the
+  evaluation it holds the only copy in the folder. Keep your own copy somewhere else.
+- `git clean -fdx`, `git stash -a` and a `find` that deletes can take the vault along. The agent hook refuses
+  them and names a way to leave `.burhan` out. Nothing stops them in your own terminal.
+- A copy can lose the permissions of the vault. `burhan seal` with the same file closes it again. On a drive
+  that ignores permissions sealing works, and it says that they protect nothing there.
+- A checkout without the held-out data, as in CI, passes with `burhan check --without-data`. Only a file that
+  is missing becomes a warning. A changed file or a damaged vault copy is still an error.
 - To stop a run and take the data back without an evaluation, a person can unpack the copy with
   `gzip -dc .burhan/vault/HASH.gz > FILE`. The hash is in the note.
 

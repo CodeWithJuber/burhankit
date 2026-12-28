@@ -354,9 +354,9 @@ def frozen_list(card_text):
     body = sections(strip_comments(card_text)).get("Frozen files", "")
     out = []
     for line in body.splitlines():
-        m = re.match(r"^\s*[-*]\s*`?([^`\s]+)`?", line)
+        m = re.match(r"^\s*[-*]\s*(?:`([^`]+)`|([^`\s]+))", line)      # a name with a space needs the backticks
         if m and "TODO" not in line:
-            out.append(m.group(1))
+            out.append((m.group(1) or m.group(2)).strip())
     return out
 
 

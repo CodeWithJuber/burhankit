@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+### Sealed data
+
+- `burhan check --without-data` is for a checkout without the held-out data, as in CI. A sealed file that is missing is a
+  warning, and the output says that the data was not checked. A changed file is still an error.
+- Two sealed files with the same content no longer stop the evaluation.
+- A frozen file may have a space in its name. Write it in backticks on the card.
+- A file name that is not UTF-8 is refused with a message before anything is sealed.
+- When a copy of the run lost the permissions of the vault, the check names the command that closes it. On a drive that
+  ignores permissions sealing works, and it says that they protect nothing there.
+- `burhan seal` says to keep a copy of the data outside the folder.
+
 ### The hook for shell commands
 
 - It refuses clean-ups that would delete the only copy of the sealed data or a record that git does not hold: `git clean -x`

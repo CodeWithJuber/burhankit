@@ -147,6 +147,46 @@ class Closed(VaultCase):
         finally:
             os.chmod(self.file.parent, 0o700)       # before tearDown deletes the folder
 
+    @unittest.skipIf(os.name == "nt", "Windows has no such permissions")
+    def test_a_vault_copy_that_lost_its_permissions_can_be_closed_with_the_command_it_names(self):
+        self.seal()
+        self.blob().chmod(0o644)
+        said, = sealed.problems(self.run_object())
+        self.assertIn("burhan seal data/test.csv", said)
+        self.seal()
+        self.assertEqual(sealed.problems(self.run_object()), [])
+        self.assertEqual(self.blob().stat().st_mode & 0o777, 0o400)
+
+    @unittest.skipIf(os.name == "nt", "chmod is not used there")
+    def test_a_drive_that_ignores_permissions_can_still_seal(self):
+        for how in ({"side_effect": PermissionError("not here")}, {"return_value": None}):
+            self.file.write_bytes(self.real)
+            out = io.StringIO()
+            with mock.patch("os.chmod", **how), redirect_stdout(out):
+                cli.main(["seal", "--dir", str(self.dir), str(self.file)])
+                self.assertIn("permissions have no effect", out.getvalue())
+                self.assertFalse(self.file.exists())
+                self.assertEqual(sealed.problems(self.run_object()), [])
+                self.blob().write_bytes(b"other")
+                self.assertIn("damaged", sealed.problems(self.run_object())[0])
+            shutil.rmtree(self.dir / ".burhan" / "vault")
+
+    def test_sealing_says_to_keep_a_copy_of_your_own(self):
+        self.assertIn("Keep a copy of your own", self.seal().stdout)
+
+    @unittest.skipIf(os.name == "nt" or sys.platform == "darwin", "such a name cannot exist there")
+    def test_a_name_that_is_not_utf8_is_refused_and_blocks_nothing(self):
+        odd = os.fsdecode(b"data/caf\xe9.csv")
+        (self.dir / odd).write_text("x\n")
+        said = self.seal("data/test.csv", odd, ok=False).stderr
+        self.assertIn("not valid UTF-8", said)
+        self.assertNotIn("Traceback", said)
+        self.assertTrue(self.file.exists())
+        self.assertEqual(self.state.get("sealed", {}), {})
+        self.seal()
+        self.freeze()
+        self.evaluate()
+
     def test_what_cannot_be_sealed(self):
         for name in ("data", "nothing.csv", ".burhan/state.json", "evaluate.py", "card.md", "../outside.csv"):
             self.assertNotIn("Traceback", self.seal(name, ok=False).stderr, name)
@@ -248,6 +288,25 @@ class Opening(VaultCase):
         self.assertTrue(self.blob("heldout.json").is_file())
         self.evaluate("--reason", "again")
 
+    def test_two_files_with_the_same_content_both_open(self):
+        twin = self.dir / "data" / "twin.csv"
+        twin.write_bytes(self.real)
+        self.seal("data/test.csv", "data/twin.csv")
+        self.freeze()
+        self.evaluate()
+        self.assertEqual((self.file.read_bytes(), twin.read_bytes()), (self.real, self.real))
+        self.assertEqual(sealed._left_open(self.run_object()), [])
+
+    def test_a_frozen_script_may_have_a_space_in_its_name(self):
+        (self.dir / "evaluate.py").rename(self.dir / "my eval.py")
+        (self.dir / "card.md").write_text(CARD.replace("- evaluate.py", "- `my eval.py`").replace(" evaluate.py", ' "my eval.py"'))
+        self.gates()
+        self.seal("heldout.json")
+        self.b("dry", "--", sys.executable, "my eval.py", "dev.json", ok=True)
+        self.b("freeze", ok=True)
+        self.assertIn("my eval.py", self.state["freeze"]["files"])
+        self.evaluate()
+
     def test_a_script_that_overwrites_the_data_cannot_lose_it(self):
         (self.dir / "evaluate.py").write_text(
             "import sys\nsrc = sys.argv[1] if len(sys.argv) > 1 else 'heldout.json'\nopen(src, 'w').write('ruined')\n")
@@ -274,6 +333,48 @@ class Opening(VaultCase):
         self.assertIn("heldout.json", r.stdout + r.stderr)
         self.assertEqual(self.state["evals"], [])
         self.assertIn('"a": 9', (self.dir / "heldout.json").read_text())
+
+
+class WithoutTheData(NewRun):
+    """`burhan check --without-data`, for a checkout that does not have the held-out data."""
+
+    def setUp(self):
+        super().setUp()
+        self.to_verdicts()
+        self.claim()
+        self.b("check", ok=True)
+
+    def test_only_a_missing_file_becomes_a_warning_and_the_output_says_so(self):
+        shutil.rmtree(self.dir / ".burhan" / "vault")
+        (self.dir / "heldout.json").unlink()
+        self.assertIn("sealed file is missing", self.b("check", ok=False).stdout)
+        said = self.b("check", "--without-data", ok=True).stdout
+        self.assertIn("warn  the sealed data heldout.json is not here, so it was not checked", said)
+        self.assertIn("the held-out data was not checked", said.splitlines()[-1])
+        (self.dir / "results.json").write_text("{}")
+        self.b("check", "--without-data", ok=False)
+
+    def test_what_is_there_is_still_checked(self):
+        self.assertNotIn("not checked", self.b("check", "--without-data", ok=True).stdout)
+        kept = (self.dir / "heldout.json").read_bytes()
+        (self.dir / "heldout.json").write_text("{}")
+        self.assertIn("changed", self.b("check", "--without-data", ok=False).stdout)
+        (self.dir / "heldout.json").unlink()        # the vault copy is here and brings it back
+        self.assertIn("burhan unseal --restore", self.b("check", "--without-data", ok=False).stdout)
+        (self.dir / "heldout.json").write_bytes(kept)
+        self.b("check", "--without-data", ok=True)
+
+    def test_before_the_evaluation_a_damaged_vault_copy_is_still_an_error(self):
+        (self.dir / "heldout.json").unlink()
+        self.edit_state(evals=[])
+        self.assertNotIn("vault copy", self.b("check", "--without-data", ok=False).stdout)
+        blob = self.dir / ".burhan" / "vault" / self.state["vault"]["heldout.json"]["blob"]
+        blob.chmod(0o600)
+        blob.write_bytes(b"other")
+        self.assertIn("vault copy of heldout.json is damaged", self.b("check", "--without-data", ok=False).stdout)
+        blob.unlink()
+        self.assertIn("vault copy of heldout.json is missing", self.b("check", ok=False).stdout)
+        self.assertNotIn("vault copy", self.b("check", "--without-data", ok=False).stdout)
 
 
 class Rehearsing(VaultCase):
