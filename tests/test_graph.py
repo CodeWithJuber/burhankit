@@ -310,7 +310,8 @@ class Graph(Base):
     def test_a_run_without_hypotheses_is_checked_as_before(self):
         self.to_verdicts()
         self.claim()
-        self.assertEqual(self.b("check", ok=True).stdout, "PASS  every machine check holds. Status on the claim: claimed\n")
+        lines = [l for l in self.b("check", ok=True).stdout.splitlines() if not l.startswith("warn  no rule decided")]
+        self.assertEqual(lines, ["PASS  every machine check holds. Status on the claim: claimed"])
         self.assertEqual(graph.problems(Run(self.dir)), [])
         self.assertIn("no hypothesis is recorded", self.b("graph", ok=True).stdout)
 

@@ -24,6 +24,7 @@ from .core import STATE_DIR, FolderLock, _frozen_shas, die, frozen_list, get_run
 
 NOTE = "This is a note from burhan. The data that was here is sealed."
 CHUNK = 1 << 20
+OPEN = "open to other users"
 
 
 # ---- the vault ----
@@ -48,12 +49,40 @@ def _left_open(run):
     return sorted(_vault(run).glob("*.open"))
 
 
+def _set_mode(path, mode):
+    """Not every file system has permissions. _copy_problem says when one that has them does not keep others out."""
+    try:
+        os.chmod(path, mode)
+    except OSError:
+        pass
+
+
+def _shut(blob):
+    if os.name != "nt":     # there a read-only file could not be renamed
+        _set_mode(blob, 0o400)
+
+
+def _modes_work(folder):
+    """False where permissions have no effect: on Windows, and on a drive that ignores chmod."""
+    if os.name == "nt":
+        return False
+    probe = folder / ("mode.%d.tmp" % os.getpid())
+    try:
+        probe.touch()
+        _shut(probe)
+        return not probe.stat().st_mode & 0o077
+    except OSError:
+        return True
+    finally:
+        probe.unlink(missing_ok=True)
+
+
 def _copy_problem(blob, sha):
     """What is wrong with a vault copy, or None when it unpacks to the sealed content."""
     if not blob.is_file():
         return "missing"
-    if os.name != "nt" and blob.stat().st_mode & 0o077:
-        return "open to other users (its mode should be 400)"
+    if blob.stat().st_mode & 0o077 and _modes_work(blob.parent):
+        return OPEN
     h = hashlib.sha256()
     try:
         with gzip.open(blob) as f:
@@ -79,8 +108,7 @@ def _store(run, path):
                     dst.write(chunk)
             raw.flush()
             os.fsync(raw.fileno())
-        if os.name != "nt":     # there a read-only file could not be renamed
-            os.chmod(new, 0o400)
+        _shut(new)
         sha = h.hexdigest()
         bad = _copy_problem(new, sha)
         if bad:
@@ -98,11 +126,11 @@ def _store(run, path):
 def _unpack(run, rel):
     """Unpack a vault copy beside it and check it. Returns the unpacked file; raises ValueError."""
     entry, h = run.state["vault"][rel], hashlib.sha256()
-    out = _vault(run) / (entry["blob"] + ".open")
+    out = _vault(run) / ("%s.%d.open" % (entry["blob"], list(run.state["vault"]).index(rel)))    # two files may share a copy
     out.unlink(missing_ok=True)
     try:
         with gzip.open(_vault(run) / entry["blob"]) as src, open(out, "xb") as dst:
-            os.chmod(out, 0o600)
+            _set_mode(out, 0o600)
             for chunk in iter(lambda: src.read(CHUNK), b""):
                 h.update(chunk)
                 dst.write(chunk)
@@ -111,7 +139,7 @@ def _unpack(run, rel):
         if h.hexdigest() != run.state["sealed"][rel]:
             raise ValueError("its content is not what was sealed")
         os.utime(out, ns=(entry["mtime_ns"], entry["mtime_ns"]))
-        os.chmod(out, entry["mode"])
+        _set_mode(out, entry["mode"])
     except FileNotFoundError:
         raise ValueError("the vault copy of %s is missing" % rel) from None
     except (OSError, EOFError, ValueError, zlib.error) as e:
@@ -168,7 +196,8 @@ def _problem(run, rel):
         return ("sealed file changed since it was sealed: %s" if there else "sealed file is missing: %s") % rel + again
     if not there:
         bad = _copy_problem(_vault(run) / entry["blob"], sha)
-        return "the vault copy of %s is %s" % (rel, bad) if bad else None
+        close = ". Close it: burhan seal %s" % shlex.quote(rel) if bad == OPEN else ""
+        return "the vault copy of %s is %s%s" % (rel, bad, close) if bad else None
     if not same:
         return ("another file sits where the sealed data %s belongs. Move it away, or seal it as the new version: "
                 "burhan seal %s" % (rel, rel))
@@ -177,9 +206,17 @@ def _problem(run, rel):
     return None
 
 
-def problems(run):
-    """What is wrong with the sealed data now, one line each."""
-    out = [bad for rel in run.state.get("sealed", {}) if (bad := _problem(run, rel))]
+def absent(run):
+    """Sealed files that are neither in their place nor in the vault, as in a checkout without the data."""
+    vault = run.state.get("vault", {})
+    return [rel for rel in run.state.get("sealed", {}) if not os.path.lexists(run.root / rel)
+            and not (rel in vault and os.path.lexists(_vault(run) / vault[rel]["blob"]))]
+
+
+def problems(run, without_data=False):
+    """What is wrong with the sealed data now, one line each. `without_data` passes over what is not here at all."""
+    skip = absent(run) if without_data else []
+    out = [bad for rel in run.state.get("sealed", {}) if rel not in skip and (bad := _problem(run, rel))]
     if _left_open(run) and not run.state.get("evals"):
         out.append("an interrupted opening left a readable copy in the vault. burhan seal with the same files removes it")
     return out
@@ -289,6 +326,10 @@ def _to_seal(run, given):
         rel = rel[:-7]          # `burhan seal data/*` after an earlier seal: the note stands for its file
     if rel is None or not ((run.root / rel).is_file() or rel in run.state.get("vault", {})):
         die("not a file inside the run folder: %s" % given)
+    try:
+        rel.encode("utf-8")
+    except UnicodeEncodeError:
+        die("this file name is not valid UTF-8, so the record cannot hold it: %s. Nothing was sealed. Rename the file first" % ascii(rel))
     card = run.root / "card.md"
     plan = ["card.md", *(run.state.get("freeze") or {}).get("files", {}), *(frozen_list(card.read_text(encoding="utf-8")) if card.is_file() else [])]
     if rel.startswith(STATE_DIR + "/") or rel in plan:
@@ -333,6 +374,8 @@ def cmd_seal(args):
             st.setdefault("seal_times", {})[rel] = {"sealed": now(), "seconds_unsealed": age}
             print("sealed %s  sha256 %s  (it existed for %d s before sealing; that is on record)" % (rel, sha[:12], age))
         else:
+            if rel in st.get("vault", {}):
+                _shut(_vault(run) / st["vault"][rel]["blob"])
             print("%s is already sealed%s" % (rel, ", and is closed again" if p.is_file() and not run.legacy else ""))
         run.save()
         if not run.legacy:
@@ -349,6 +392,10 @@ def cmd_seal(args):
     print("Sealed data stays closed until `burhan freeze`, and is then opened only by `burhan eval`.")
     if not run.legacy:
         print("It is now in %s/vault. Copies elsewhere, or in git history, are not touched." % STATE_DIR)
+        print("Until the evaluation that is the only copy here, and git does not hold it. Keep a copy of your own outside this folder.")
+        blobs = [_vault(run) / st["vault"][rel]["blob"] for rel in todo]
+        if any(b.is_file() and b.stat().st_mode & 0o077 for b in blobs):        # they were just closed, and it had no effect
+            print("Note: file permissions have no effect here, so they do not keep anyone out of the vault.")
 
 
 def _close(run, rel):
@@ -480,12 +527,12 @@ def cmd_dry(args):
     code = proc.returncode or (1 if found else 0)
     dries = st.setdefault("dry", [])
     n = len(dries) + 1
-    logp = run.root / STATE_DIR / ("dry_%d.log" % n)
+    logp = run.root / STATE_DIR / ("dry_%d.txt" % n)
     logp.write_text(proc.stdout + ("\n--- stderr ---\n" + proc.stderr if proc.stderr else ""), encoding="utf-8")
     sys.stdout.write(proc.stdout[-6000:])
     sys.stderr.write(proc.stderr[-3000:])
     entry = {"n": n, "time": now(), "cmd": cmd, "exit": code, "files": shas,
-             "seconds": round(time.time() - t0, 1), "log": "%s/dry_%d.log" % (STATE_DIR, n)}
+             "seconds": round(time.time() - t0, 1), "log": "%s/dry_%d.txt" % (STATE_DIR, n)}
     dries.append(entry)
     run.save()
     run.log("dry", **entry)

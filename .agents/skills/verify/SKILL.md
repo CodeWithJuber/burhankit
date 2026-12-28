@@ -21,8 +21,10 @@ If that path still shows a variable, you are not in Claude Code. Then use
    and judges whether the interpretation follows from the numbers.
 4. Save its report in the run folder. Then
    `burhan verify record --by NAME --result confirmed|partly|refuted --independent --report FILE`.
-5. If the result is `confirmed`, `burhan promote machine_checked` raises the status. If it is `partly`
+5. If the result is `confirmed`, search for prior work again, log it, and run `burhan gate g3`. Then
+   `burhan promote machine_checked` raises the status. If it is `partly`
    or `refuted`, revise `claim.md` to what was confirmed and rerun
    `burhan check`. A changed claim needs a new
-   verification. Numbers can be right while the story around them is wrong.
+   verification. Another verifier's answer on the same text does not undo the first one.
+   Numbers can be right while the story around them is wrong.
 6. Run a verifier at the end of every run that ends in a claim, not after several runs.

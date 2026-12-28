@@ -1,6 +1,7 @@
 """The run folder: its state, its lock, its log, and how the card and the claim are read."""
 from __future__ import annotations
 
+import ast
 import hashlib
 import json
 import os
@@ -8,6 +9,7 @@ import re
 import shlex
 import sys
 import time
+import warnings
 from pathlib import Path
 
 try:
@@ -17,6 +19,7 @@ except ImportError:     # Windows
     import msvcrt
 
 STATE_DIR = ".burhan"
+LOCK = ".lock"     # the empty file that Windows needs for a lock on a folder
 TEMPLATES = Path(__file__).parent / "templates"
 STATUS_LADDER = ["draft", "claimed", "machine_checked", "independently_checked",
                  "human_explained", "peer_reviewed", "accepted"]
@@ -26,6 +29,8 @@ WRITE_TOOLS = {"Edit", "Write", "MultiEdit", "NotebookEdit"}
 RULES_HEADING = "# Research rules for AI agents (Burhan)"
 CHILD_DIR = "child_runs"    # runs of their own: no list of the parent's files holds a child's file
 SKIP = {STATE_DIR, CHILD_DIR, ".git", "__pycache__"}      # never counted as files of the research itself
+# a file of these kinds can change what an evaluation does without being named on the card
+CODE = {".py", ".sh", ".r", ".jl", ".js", ".ts", ".ipynb", ".toml", ".yaml", ".yml", ".cfg", ".ini"}
 TEST_RE = re.compile(r"^\s*[-*]\s*\**([SKMP]\d+)\**\s*[:.)]\s*(.+)$")
 
 
@@ -36,6 +41,24 @@ def now():
 def die(msg, code=1):
     print("burhan: " + msg, file=sys.stderr)
     sys.exit(code)
+
+
+def follow(data, path):
+    """The value at key.path in parsed JSON. A key may hold dots itself: models.llama3.2:3b.right"""
+    def step(data, parts):
+        if not parts:
+            return data
+        if isinstance(data, list) and re.fullmatch(r"-?\d{1,9}", parts[0]) and -len(data) <= int(parts[0]) < len(data):
+            return step(data[int(parts[0])], parts[1:])
+        lost = [LookupError(parts[0], len(parts))]
+        for n in range(1, len(parts) + 1):
+            if isinstance(data, dict) and ".".join(parts[:n]) in data:
+                try:
+                    return step(data[".".join(parts[:n])], parts[n:])
+                except LookupError as e:
+                    lost.append(e)
+        raise min(lost, key=lambda e: e.args[1])       # the one that came furthest
+    return step(data, [x for x in path.split(".") if x])
 
 
 def sha256(path):
@@ -147,7 +170,7 @@ class FolderLock:
 
     def take(self, wait=True):
         """Returns False when another process holds the lock and wait is off."""
-        fd = os.open(self.path, os.O_RDONLY) if fcntl else os.open(self.path / ".lock", os.O_RDWR | os.O_CREAT)
+        fd = os.open(self.path, os.O_RDONLY) if fcntl else os.open(self.path / LOCK, os.O_RDWR | os.O_CREAT)
         while True:
             try:
                 if fcntl:
@@ -291,6 +314,39 @@ def log_problems(run):
     return []
 
 
+# ---- the evaluations, counted a second time ----
+# The vault ignores itself in git, so a stash or a checkout that brings back an older state leaves this count.
+
+def _counted(root):
+    return Path(root) / STATE_DIR / "vault" / "evaluations"
+
+
+def count_evaluation(run, entry):
+    """Note an evaluation beside the sealed data. The state has it already, so the count is never ahead of a sound state."""
+    path = _counted(run.root)
+    path.parent.mkdir(mode=0o700, exist_ok=True)
+    (path.parent / ".gitignore").write_text("*\n", encoding="utf-8")
+    with open(path, "a", newline="\n", encoding="utf-8") as f:
+        f.write("%d %s\n" % (entry["n"], entry["started"]))
+
+
+def counted_evaluations(root):
+    """{number: start time} of every evaluation that was counted here."""
+    path = _counted(root)
+    text = path.read_text(encoding="utf-8", errors="replace") if path.is_file() else ""
+    return {int(n): when for n, when in re.findall(r"(?m)^(\d+) (\S+)$", text)}
+
+
+def lost_evaluations(counted, known):
+    """What to say when more evaluations were counted than the state knows of, or None."""
+    lost = ["#%d (started %s)" % (n, when) for n, when in sorted(counted.items()) if n > known]
+    if not lost:
+        return None
+    return ("evaluation %s ran here, and the run state does not know it: an older %s was put back, for example by git stash "
+            "or git checkout. Get the newer one back first: git stash list, then git stash pop, or your own copy. If it is "
+            "gone for good, start a new run in another folder, with data nobody has opened" % (", ".join(lost), STATE_DIR))
+
+
 def rules_file(run):
     """The file that really holds the research rules: a project may have had its own AGENTS.md."""
     for name in ("AGENTS.burhan.md", "AGENTS.md"):
@@ -302,13 +358,24 @@ def rules_file(run):
 
 def get_run(args):
     from . import integrity, sealed    # they read runs too, so they cannot be imported at the top
-    root = find_root(getattr(args, "dir", None))
+    start = Path(getattr(args, "dir", None) or os.getcwd()).resolve()
+    root = find_root(start)
+    for d in [start, *start.parents]:
+        if d == root:
+            break
+        lost = lost_evaluations(counted_evaluations(d), 0)      # the whole state is gone here
+        if lost:
+            die(lost)
     if not root:
         die("no run found here. Start one with: burhan init")
+    counted = counted_evaluations(root)     # read before the state, which is always written first
     try:
         run = Run(root)
     except ValueError as e:
         die("%s cannot be read: %s" % (root / STATE_DIR / "state.json", e))
+    lost = lost_evaluations(counted, len(run.state.get("evals", [])))
+    if lost:
+        die(lost)
     run.resume()    # one command at a time; the lock is dropped when the command ends
     if sealed._held_dir(run).is_dir():
         rehearsal = sealed._rehearsal_lock(run)
@@ -321,17 +388,71 @@ def get_run(args):
 
 
 def _manifest(run):
-    """Every file in the run folder with its size and time, so a verifier can check what existed when."""
+    """Every file in the run folder with its size and time, so a verifier can check what existed when. Code and
+    settings carry their hash too, so a later change to them shows."""
     out = []
     for rel, path in run_files(run.root):
         stt = path.stat()
         out.append({"file": rel, "bytes": stt.st_size,
-                    "modified": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(stt.st_mtime))})
+                    "modified": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(stt.st_mtime)),
+                    "sha": sha256(path) if path.suffix.lower() in CODE else None})
     return out
 
 
 def _frozen_shas(run, files):
-    return {f: sha256(run.root / f) for f in files if (run.root / f).is_file()}
+    """The hashes of the files a card lists and of the code they import."""
+    return {f: sha256(run.root / f) for f in with_imports(run.root, files) if (run.root / f).is_file()}
+
+
+def with_imports(root, files):
+    """These files, and every Python file of the run that they import, followed from file to file. A module that is
+    loaded by a name made in code, or through a changed search path, cannot be seen here."""
+    out, folders = list(files), dict.fromkeys([*(Path(f).parent for f in files), Path(".")])
+    for f in out:       # it grows while it is read
+        out += [m for m in dict.fromkeys(_imports(Path(root), f, folders)) if m not in out and inside(root, m)]
+    return out
+
+
+def _imports(root, name, folders):
+    """The files in the run that a Python file may import. `folders` are where the scripts lie."""
+    if not name.endswith(".py"):
+        return
+    try:
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")     # about the script's own style
+            tree = ast.parse((root / name).read_bytes())
+    except (OSError, SyntaxError, ValueError, RecursionError, MemoryError):
+        return
+    here = Path(name).parent
+    for up in [here, *here.parents]:        # a file in a package runs the package's own file first
+        if not (root / up / "__init__.py").is_file():
+            break
+        yield (up / "__init__.py").as_posix()
+    for n in ast.walk(tree):
+        if isinstance(n, ast.Import):
+            wanted, starts = [a.name.split(".") for a in n.names], [*folders, here]
+        elif isinstance(n, ast.ImportFrom):     # what is taken from a package may be a module too
+            wanted = [[*(n.module.split(".") if n.module else []), a.name] for a in n.names]
+            starts = [[here, *here.parents][:n.level][-1]] if n.level else [*folders, here]
+        else:
+            continue
+        for start in starts:
+            for parts in wanted:
+                yield from _module(root, start, parts)
+
+
+def _module(root, start, parts):
+    """The files Python reads for `import a.b.c` when it looks in this folder."""
+    for part in parts:
+        start = start / part
+        package = start / "__init__.py"
+        if (root / package).is_file():
+            yield package.as_posix()
+        elif (root / start).with_suffix(".py").is_file():
+            yield start.with_suffix(".py").as_posix()
+            return
+        elif not (root / start).is_dir():
+            return
 
 
 def card_test_lines(card_text):
@@ -354,9 +475,9 @@ def frozen_list(card_text):
     body = sections(strip_comments(card_text)).get("Frozen files", "")
     out = []
     for line in body.splitlines():
-        m = re.match(r"^\s*[-*]\s*`?([^`\s]+)`?", line)
+        m = re.match(r"^\s*[-*]\s*(?:`([^`]+)`|([^`\s]+))", line)      # a name with a space needs the backticks
         if m and "TODO" not in line:
-            out.append(m.group(1))
+            out.append((m.group(1) or m.group(2)).strip())
     return out
 
 

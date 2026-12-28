@@ -4,20 +4,46 @@ from __future__ import annotations
 import json
 import os
 import re
+import subprocess
 import sys
 from pathlib import Path
 
 from . import guard
-from .core import CHILD_DIR, STATE_DIR, WRITE_TOOLS, Run, claim_status, find_root, holds_run, rules_file, sha256
+from .core import CHILD_DIR, LOCK, STATE_DIR, WRITE_TOOLS, Run, claim_status, find_root, holds_run, rules_file, sha256
 from .sealed import _held_dir, _vault
 from .lens import lens_done, lens_on
 from .integrity import run_checks
 from .status import next_step
 
 
-def _mentions(cmd, rel):
-    """True when the command names the file. NAME.sealed is only the note about it."""
-    return re.search(r"(?:%s|(?<![\w.-])%s(?![\w-]))(?!\.sealed\b)" % (re.escape(rel), re.escape(Path(rel).name)), cmd) is not None
+def _lost(run, cmd, cwd):
+    """(what a clean-up command would take of the run, how to leave it out), or None. That is the only copy of sealed
+    data, or a record that git does not hold."""
+    if not re.search(r"\b(git|find)\b", cmd):
+        return None
+    places = [run.root / rel for rel in run.state.get("sealed", {})]
+    kept = [run.root / STATE_DIR, *(p for p in places if p.is_file())]
+    spare = _vault(run) if len(kept) > len(places) else None        # every sealed file is in its place: the vault is a second copy
+    for marks, paths, instead in guard.sweeps(cmd, cwd, kept):
+        gone = [p for p in paths if spare not in p.parents and p.name != LOCK and (marks is None or _marked(p, marks, spare))]
+        if gone:
+            top = next(k for k in kept if k == gone[0] or k in gone[0].parents)
+            return gone[0].relative_to(run.root).as_posix(), instead % (STATE_DIR if top == kept[0] else top.relative_to(run.root).as_posix())
+    return None
+
+
+def _marked(path, marks, spare):
+    """True when a file of this path has one of these marks in `git status`, or when git cannot tell."""
+    if not marks:
+        return False
+    try:
+        r = subprocess.run(["git", "--no-optional-locks", "--literal-pathspecs", "status", "--porcelain", "-z", "--untracked-files=all",
+                            "--ignored", "--", str(path)], cwd=path.parent, capture_output=True, timeout=5)
+    except (OSError, subprocess.SubprocessError):
+        return True
+    lines = [x for x in r.stdout.decode("utf-8", "replace").split("\0") if x and not x.endswith("/" + LOCK)
+             and not (spare and "%s/%s/" % (STATE_DIR, spare.name) in x)]
+    return r.returncode != 0 or any({"??": "?", "!!": "!"}.get(x[:2], "M") in marks for x in lines)
 
 
 def _runs_in_play(data):
@@ -28,6 +54,8 @@ def _runs_in_play(data):
     if tool == "Bash":
         places = guard.named_paths(ti.get("command", ""), cwd)
         tops = [p for p in places if p.is_dir()]
+        if re.search(r"\bgit\b[^;&|]*\b(stash|clean)\b", ti.get("command", ""), re.S):      # it may reach the whole repository
+            tops += filter(None, [guard.repository(cwd)])
     else:
         given = ti.get("file_path") or ti.get("notebook_path") or ti.get("path")
         if tool == "Glob":
@@ -48,16 +76,18 @@ def _deny(reason):
 
 
 def _pre_tool(data):
-    if data.get("tool_name") == "Bash" and guard.records_approval((data.get("tool_input") or {}).get("command", ""),
-                                                                  data.get("cwd") or os.getcwd()):
+    tool, ti = data.get("tool_name", ""), dict(data.get("tool_input") or {})
+    if tool == "Bash" and guard.records_approval(ti.get("command", ""), data.get("cwd") or os.getcwd()):
         return _deny("only a person can record this decision. Show the person what to look at and ask them to run "
                      "`burhan review approve ...` or `burhan review reject ...` in their own terminal.")
     cwd, roots = _runs_in_play(data)
+    if tool == "Bash":
+        ti["command"] = guard.without_text(ti.get("command", ""))
     # the parents and the children of these runs: code can name their vault, and a copy can take it along
     near = {p for r in roots for p in [*filter(holds_run, r.parents), *guard.runs_below(r / CHILD_DIR, depth=12)]} - set(roots)
     for root in [*roots, *sorted(near)]:
         try:
-            reason = _refusal(Run(root), cwd, data.get("tool_name", ""), data.get("tool_input") or {}, root in near)
+            reason = _refusal(Run(root), cwd, tool, ti, root in near)
         except (OSError, ValueError) as e:
             # the state cannot tell what is sealed, so what lies in .burhan stays shut; other work goes on
             reason = STATE_DIR in json.dumps(data.get("tool_input") or {}) and (
@@ -79,6 +109,10 @@ def _refusal(run, cwd, tool, ti, near=False):
                  "before `burhan eval` opens it. To copy the run, name the files you need or leave .burhan out "
                  "(rsync --exclude .burhan).")
     broad_msg = " This command or search would read it along with other files: name the files or folder you need."
+    text_msg = (" If the name is only part of a text here, write that text in a command of its own: echo, git commit -m, burhan, or "
+                "a here-document that goes into a file.")
+    clean_msg = ("this clean-up would take %s along. Before the evaluation the only copy of the sealed data lies in .burhan/vault, which "
+                 "is never in git, and git holds no more of the run's record than was committed. Leave it out: %s.")
     own_msg = "the run state is written only by the burhan CLI."
     frozen_msg = ("%s is frozen. If it must change, log the deviation first: "
                   "burhan amend %s --reason '...'. The claim will have to report it.")
@@ -90,14 +124,17 @@ def _refusal(run, cwd, tool, ti, near=False):
         if guard.plain_kit_command(cmd):
             return None
         for rel in () if near else sealed:
-            if not opened and _mentions(cmd, rel):
-                return sealed_msg % rel
+            if not opened and guard.names(cmd, cwd, run.root / rel):
+                return sealed_msg % rel + text_msg
             if not opened and os.path.lexists(run.root / rel) and guard.reads(cmd, cwd, run.root / rel):
                 return sealed_msg % rel + broad_msg
             if guard.writes(cmd, cwd, run.root / rel):
                 return "%s is sealed data and must stay as it was sealed." % rel
         if any(guard.opens_folder(cmd, cwd, folder) for folder in closed):
             return vault_msg
+        lost = _lost(run, cmd, cwd)
+        if lost:
+            return clean_msg % lost
         if near:
             return None
         if guard.reads(cmd, cwd, record / "held" / "x") and _held_dir(run).is_dir():

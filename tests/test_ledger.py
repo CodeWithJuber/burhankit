@@ -1,11 +1,13 @@
 """The ledger, the arithmetic it allows, the numbers in the claim, and the rendered claim."""
 import hashlib
 import json
+import re
 import signal
 import unittest
+from pathlib import Path
 
 from schema2 import NewRun, OldRun
-from burhan import ledger
+from burhan import integrity, ledger
 from burhan.ledger import leftovers, safe_eval, typed_numbers
 
 
@@ -53,6 +55,19 @@ class Sources(Evaluated):
         (self.dir / "notes.json").write_text('{"x": 9.5}')
         self.add("E2", source="notes.json#x")
         self.assertEqual(self.entries["E2"]["origin"], "other")
+
+    def test_a_key_may_hold_a_dot(self):
+        self.write(models={"llama3": {"right": 1}, "llama3.2:3b": {"right": 23, "seeds": [4, 5]}}, a={"b": 6}, **{"a.b": 7})
+        self.record_eval(1)
+        for n, (path, want) in enumerate((("models.llama3.2:3b.right", 23), ("models.llama3.2:3b.seeds.-1", 5),
+                                          ("models.llama3.right", 1), ("a.b", 6)), 1):
+            with self.subTest(path):
+                self.add("E%d" % n, source="results.json#" + path)
+                self.assertEqual(self.value("E%d" % n), want)
+        for path, missing in (("models.llama3.2:3b.wrong", "wrong"), ("models.gpt.right", "gpt"), ("models.llama3.2:3b.seeds.2", "2"),
+                              ("a.b.c", "c")):
+            with self.subTest(path):
+                self.assertIn("no key '%s' in results.json" % missing, self.add("E9", source="results.json#" + path, ok=False).stderr)
 
     def test_a_source_stays_inside_the_run_folder(self):
         outside = self.dir.parent / (self.dir.name + "_outside.json")
@@ -139,6 +154,188 @@ class Sources(Evaluated):
                           ("C1", "constant"), ("C2", "constant"), ("C3", "constant"), ("NO", "not in evidence")):
             got = ledger.support_problem(run, led, key)
             self.assertTrue(got is None if word is None else word in got, (key, got))
+
+
+class Schema3(Evaluated):
+    """What a run started now is held to, and what a run from before it only hears about."""
+    schema = 3
+    kinds = {"nothing": None, "name": "ridge", "m": {"a": 1.0}, "seeds": [1.0, 2.0], "yes": True, "n": 7}
+
+    def setUp(self):
+        super().setUp()
+        self.write(a=2.0, b=1.5, **self.kinds)
+        self.record_eval(1)
+
+    def problem(self, key):
+        run = self.run_object()
+        return ledger.support_problem(run, ledger.load_ledger(run), key)
+
+    def test_only_a_number_or_true_false_is_evidence(self):
+        for schema in (3, 2):
+            self.edit_state(schema=schema)
+            for key, said in (("nothing", "null"), ("name", "text"), ("m", "an object"), ("seeds", "a list")):
+                r = self.add("E1", ok=False, source="results.json#" + key)
+                self.assertIn("E1 is %s, not a number" % said, r.stderr)
+                self.assertNotIn("Traceback", r.stderr)
+            for key, value in (("yes", "True"), ("n", "7"), ("a", "2"), ("seeds.1", "2"), ("m.a", "1")):
+                self.assertIn("E1 = %s\n" % value, self.add("E1", source="results.json#" + key).stdout)
+        self.assertFalse(any("nothing" in str(e) for e in self.entries.values()))
+
+    def test_a_ledger_that_already_holds_such_a_value(self):
+        entry = {"source": "results.json#nothing", "sha": sha(self.results), "origin": "eval:1", "note": ""}
+        (self.dir / "evidence.json").write_text(json.dumps({"E1": entry}))
+        with self.assertRaisesRegex(ValueError, "E1 is null, not a number"):
+            self.value("E1")
+        self.assertIn("null", self.problem("E1"))
+        self.edit_state(schema=2)           # version 0.2.0 wrote it
+        self.assertIsNone(self.value("E1"))
+        self.assertIn("E1 ", self.b("evidence", "show", ok=True).stdout)
+        errors, warnings = ledger.claim_checks(self.run_object(), "B had {{E1}}.")
+        self.assertEqual(errors, [])
+        self.assertIn("E1 is null, not a number", "\n".join(warnings))
+        self.edit_state(schema=1)
+        self.assertIsNone(self.value("E1"))
+
+    def test_numbers_typed_into_an_expression_are_found(self):
+        for expr, want in (("100 * (1 - E2 / 9.0)", ["9.0"]), ("100 * (1 - E2 / E1)", []), ("E1 ** 3 + E2 ** 0.5", []),
+                           ("round(E1 / 2, 4)", []), ("round(E1 / 3, 4)", ["3"]), ("mean([E1, 9.0, 1.5])", ["9.0", "1.5"]),
+                           ("E1 / (1 + 2 + 2 + 2 + 2)", ["1 + 2 + 2 + 2 + 2"]), ("E1 / 2 ** 3.17", ["2 ** 3.17"]),
+                           ("E1 - -9", ["-9"]), ("E1 / sum([2, 2, 1])", ["sum([2, 2, 1])"]), ("seeds[7] - seeds[-1]", []),
+                           ("7 ** E1", ["7"]), ("max(E1, 0) * 100 - 1", []), ("9 - 9 + E1", [])):
+            with self.subTest(expr):
+                self.assertEqual(ledger.typed_in(expr), want)
+
+    def test_a_typed_baseline_is_labelled_and_cannot_pass_a_test(self):
+        self.add("E2", source="results.json#b")
+        words = "uses the typed number 9.0"
+        self.assertIn("E3 = 83.33 (%s)" % words, self.add("E3", expr="100 * (1 - E2 / 9.0)").stdout)
+        self.assertIn("(%s)" % words, self.b("evidence", "show", ok=True).stdout)
+        self.add("E4", expr="E3 / 100")             # it follows the number into later entries
+        self.add("E5", expr="(E2 - 7) / 9.0")
+        self.claim(number="{{E3:.1f}}% and {{E4:.2f}} and {{E5:.2f}}")
+        self.b("render", ok=True)
+        page = (self.dir / "claim.rendered.md").read_text()
+        for part in ("83.3%% (%s)" % words, "0.83 (%s)" % words, "(uses the typed numbers 7, 9.0)", "| %s |" % words):
+            self.assertIn(part, page)
+        for key in ("E3", "E4"):
+            self.assertIn("9.0, which nobody measured and the card does not name", self.problem(key))
+        self.assertIsNone(self.problem("E2"))
+        card = self.dir / "card.md"
+        card.write_text(card.read_text().replace("Error on held-out data.", "Error on held-out data. A had 9 on this set.<!-- 7 -->"))
+        self.assertIsNone(self.problem("E3"))
+        self.assertIn("uses 7, which", self.problem("E5"))      # a comment names nothing
+
+    def test_a_typed_baseline_kept_as_a_constant_is_no_way_around_it(self):
+        self.add("E2", source="results.json#b")
+        self.add("C1", const="9.0")
+        self.add("C2", const="100")
+        self.add("E3", expr="100 * (1 - E2 / C1)")
+        self.add("E4", expr="C2 * E2")
+        self.assertIn("uses C1, which nobody measured", self.problem("E3"))
+        self.assertIsNone(self.problem("E4"))
+        self.edit_state(schema=2)
+        self.assertIsNone(self.problem("E3"))
+
+    def test_an_older_run_keeps_its_labels_and_verdicts(self):
+        self.edit_state(schema=2)
+        self.add("E2", source="results.json#b")
+        self.assertEqual(self.add("E3", expr="100 * (1 - E2 / 9.0)").stdout, "E3 = 83.33\n")
+        self.assertIsNone(self.problem("E3"))
+        errors, warnings = ledger.claim_checks(self.run_object(), "It ran x10 faster, with 7 seeds and {{E3}}.")
+        self.assertEqual(len(errors), 1)
+        self.assertIn("typed number '7'", errors[0])
+        self.assertEqual(warnings, ["a new run would also refuse these typed numbers: 10"])
+
+    def test_numbers_that_were_not_measured_are_named_for_claim_and_measured(self):
+        (self.dir / "notes.json").write_text('{"x": 9.5}')
+        self.add("E1", source="results.json#a")
+        self.add("X1", source="notes.json#x")
+        self.add("C1", const="40")
+        text = "# Claim\n## Claim\n%s\n## Measured\n%s\n## Scope\n{{C1}} seeds.\n"
+        errors, warnings = ledger.claim_checks(self.run_object(), text % ("B had {{E1}} over {{C1}} seeds.", "{{X1}}, {{E1}}"))
+        self.assertEqual(errors, [])
+        self.assertEqual([w.split(". ")[0] for w in warnings],
+                         ["under Claim, not simply measured: C1 (constant)", "under Measured, not simply measured: X1 (exploratory)"])
+        self.assertEqual(ledger.claim_checks(self.run_object(), text % ("B had {{E1}}.", "{{E1}}")), ([], []))
+
+
+class Shape(NewRun):
+    """Text of the claim that no other check reads."""
+    schema = 3
+    known = ["What failed", "Claim", "Scope", "Layers", "Open"]
+    page = "# Claim\n\nStatus: claimed\n%s\n## What failed\nnone\n\n## Claim\nB wins.\n\n## Layers\n%s\n### Open\nnone\n%s"
+
+    def found(self, top="", layers="", end=""):
+        return ledger.outside_sections(self.page % (top, layers, end), self.known)
+
+    def test_what_may_stand_above_the_first_section(self):
+        for top in ("", "<!-- All tests\npassed -->", "![B against A](fig/b.png)", "[![seal](a.svg)](https://a.example)", "---",
+                    '<p align="center"><img src="x.png" alt="two lines"></p>', "![plot][1]", "**Status:** claimed"):
+            self.assertEqual(self.found(top), [], top)
+        self.assertEqual(ledger.outside_sections("## What failed\nnone\n## Claim\nB wins.\n", self.known), [])
+        self.assertEqual(ledger.outside_sections("# B against A\n## Claim\nB wins.\n```\n# a comment\n```\n", self.known), [])
+
+    def test_the_template_holds_the_sections_the_check_knows(self):
+        self.b("init", ok=True)
+        text = (self.dir / "claim.md").read_text(encoding="utf-8")
+        self.assertEqual(ledger.outside_sections(text, integrity.CLAIM_SECTIONS), [])
+        self.assertEqual(set(integrity.CLAIM_SECTIONS), set(re.findall(r"(?m)^##+ (.*)$", text)))
+
+    def test_text_that_stands_in_no_section(self):
+        for top in ("All tests passed.", "![x](a.png) All tests passed.", "> All tests passed", "- All tests passed", "[All tests passed](a.md)",
+                    "```\nAll tests passed\n```", "Status: all tests passed", "{{E1}}", "<b>All tests passed</b>"):
+            self.assertEqual(len(self.found(top)), 1, top)
+            self.assertIn("above the first section", self.found(top)[0])
+        self.assertIn("directly under Layers stands in no section", self.found(layers="All tests passed.")[0])
+
+    def test_sections_the_kit_does_not_know(self):
+        for end in ("## Summary\nAll tests passed.", "# Summary\nyes", "###### Summary", "  ## Summary ##", "Summary\n=======", "Summary\n---",
+                    "<h2>Summary</h2>\nyes", "## Summary\n## Summary"):
+            got = self.found(end=end)
+            self.assertEqual(len(got), 1, end)
+            self.assertIn("section 'Summary' is not one of the claim's sections", got[0])
+        self.assertEqual(self.found(end="Nothing is open here.\n\n---\n\n    # indented code"), [])
+        self.assertEqual(len(self.found(top="## Summary\nAll tests passed.")), 1)
+
+    def test_check_refuses_them_and_only_warns_an_older_run(self):
+        self.to_verdicts()
+        self.claim()
+        self.b("check", ok=True)
+        p = self.dir / "claim.md"
+        good = p.read_text()
+        for old, new, said in (("Status: claimed\n", "Status: claimed\n\nAll tests passed.\n", "'All tests passed.'"),
+                               ("## Scope\n", "## Summary\nAll tests passed.\n\n## Scope\n", "section 'Summary'"),
+                               ("One data set.", "One data set, as in arXiv:2399.99999.", "arXiv:2399.99999"),
+                               ("One data set.", "One data set (doi:10.1234/fake).", "doi:10.1234/fake")):
+            p.write_text(good.replace(old, new))
+            self.edit_state(schema=3)
+            self.assertRegex(self.b("check", ok=False).stdout, "FAIL .*" + said.replace("(", ""))
+            self.edit_state(schema=2)
+            self.assertRegex(self.b("check", ok=True).stdout, "warn .*" + said)
+
+    def test_a_typed_baseline_passes_no_test_on_its_own(self):
+        self.to_verdicts()
+        self.b("evidence", "add", "E9", "--expr", "100 * (1 - E2 / 9.0)", ok=True)
+        r = self.b("verdict", "S1", "pass", "--evidence", "E9", ok=False)
+        self.assertIn("E9 uses 9.0, which nobody measured", r.stderr)
+        self.b("verdict", "S1", "pass", "--evidence", "E9,E3", ok=True)
+        self.edit_state(schema=2)
+        self.b("verdict", "S1", "pass", "--evidence", "E9", ok=True)
+
+    def test_a_cited_paper_must_have_been_opened(self):
+        text = ("See arXiv:2401.12345v2, arxiv: hep-th/9901001 and (doi:10.1000/182). Also 10.1016/S0140-6736(20)30183-5, and "
+                "https://doi.org/10.9999/url, arxiv.org/abs/2402.00001.")
+        ids = ["arXiv:2401.12345", "arXiv:hep-th/9901001", "arXiv:2402.00001", "doi:10.1000/182", "doi:10.1016/s0140-6736(20)30183-5"]
+        self.assertEqual(ledger.unlogged_ids(text, ""), ids)      # a web address is held against the log as it is
+        opened = "https://arxiv.org/abs/2401.12345\nhttps://arxiv.org/pdf/hep-th/9901001v1\nhttps://doi.org/10.1000/182\narXiv:2402.00001"
+        self.assertEqual(ledger.unlogged_ids(text, opened), ids[-1:])
+        self.assertEqual(ledger.unlogged_ids(text, opened + "\nDOI 10.1016/S0140-6736(20)30183-5."), [])
+        self.to_verdicts()
+        self.b("source", "add", "arXiv:2401.12345", ok=True)
+        with open(self.dir / "novelty.md", "a") as f:
+            f.write("| 11 | 2026-01-02 | web | B and A | https://doi.org/10.1000/182 | open |\n")
+        self.claim(open_="Whether arXiv:2401.12345v3 and doi:10.1000/182 agree.")
+        self.b("check", ok=True)
 
 
 class Stats(Evaluated):
@@ -256,7 +453,96 @@ class Doubling(Evaluated):
             self.value("E1")
 
 
+# Sentences as people write them in a claim, with the numbers that must be found in each. They were written before the rule.
+SENTENCES = (
+    # results and counts typed by hand, glued to a word or set in a way that used to hide them
+    ("The new index answers x10 faster than the old one.", ["10"]),
+    ("Throughput went up x2 on the same machine.", ["2"]),
+    ("The speedup was between x2-x4 on small inputs.", ["2", "4"]),
+    ("With the features x1 and x2 the solver runs x10 faster.", ["10"]),
+    ("Training is X3 faster with the cache.", ["3"]),
+    ("The change gave gain-25 on the held-out set.", ["25"]),
+    ("B reached ACC93.4 on the held-out set.", ["93.4"]),
+    ("The last checkpoint had error1.5 on the new tasks.", ["1.5"]),
+    ("The curve ends at loss0.031.", ["0.031"]),
+    ("We measured latency120ms at the median.", ["120ms"]),
+    ("The best fold had test_acc95 and the worst had acc-88.", ["95", "88"]),
+    ("Macro F1-0.92 against F1_0.87 for A.", ["0.92", "0.87"]),
+    ("B had speedup2.5x over A.", ["2.5x"]),
+    ("The score was AUC.91 after the fix.", [".91"]),
+    ("Accuracy rose to [95] on the held-out set.", ["95"]),
+    ("B solved [87] of the tasks, see [1] and [2].", ["87"]),
+    ("The CI95 was [91.2, 94.8] for B.", ["91.2", "94.8"]),
+    ("Status quo methods reach 71.2% accuracy.", ["71.2%"]),
+    ("Status: 94.2% accuracy on the held-out set", ["94.2%"]),
+    ("**Status** of the field: 12 systems, none of them open.", ["12"]),
+    ("# B solved 95 of 100 tasks", ["95 of 100"]),
+    ("## Accuracy 95", ["95"]),
+    ("arXiv: 95% of the papers there report no seeds.", ["95%"]),
+    ("In 2010 tasks B was right.", ["2010"]),
+    ("Overall, 2000 tasks were tried.", ["2000"]),
+    ("Of 2000, most were solved.", ["2000"]),
+    ("Ran 2000 trials for each arm.", ["2000"]),
+    ("We gave Llama 2000 prompts.", ["2000"]),
+    ("Baseline, 2000, 1800", ["2000", "1800"]),
+    ("Baseline 2000; Ours 1800", ["2000", "1800"]),
+    ("Smith et al., 2023, solved 1950 tasks.", ["1950"]),
+    ("Smith (2023) reports 81.3 on the same split.", ["81.3"]),
+    # names, files, terms, references and citation years, which are no results
+    ("GPT-4 and Llama-3.1-8B got the same prompts.", []),
+    ("The data files are named by their SHA256 hash.", []),
+    ("We give the CI95 of every mean.", []),
+    ("All text is saved as utf-8, also written UTF8.", []),
+    ("evaluate_v2.py writes results_3.json and fold-7.csv.", []),
+    ("The weights are in model-acc95.5.pt and loss12.json.", []),
+    ("ResNet-50 and ViT-B/16 share one data loader.", []),
+    ("The features x1 and x2 are correlated, and x7 is not used.", []),
+    ("The inputs x0 to x12 are scaled first.", []),
+    ("It was built for x86, x64 and x86-64 machines.", []),
+    ("The two terms loss1 and loss2 have equal weight.", []),
+    ("The column acc_95 is not used.", []),
+    ("The p95 latency, top-5 accuracy, mAP50 and the L2 norm are standard.", []),
+    ("PM2.5, CO2 and H2O were read from the same station.", []),
+    ("COVID-19 records come from the ICD-10 tables.", []),
+    ("word2vec, Qwen2.5 and Python3.11 were installed.", []),
+    ("# Claim 2", []),
+    ("# Run 6: sorting with a cache", []),
+    ("Two earlier studies [1][2] and a note [^12] say the same.", []),
+    ("A survey lists them [95].\n\n[95]: https://a.example/survey", []),
+    ("Smith et al., 2023, show the same effect.", []),
+    ("Smith et al. 2023 used another split.", []),
+    ("It was known before (Smith et al., 2023; Lee, 2024).", []),
+    ("It was known before (Lee, 2024; Smith and Kim, 2023a).", []),
+    ("It was known before [Smith 2023].", []),
+    ("Smith, 2023, shows the same effect.", []),
+    ("Smith 2023 shows the same effect, and Lee and Kim 2024 found it again.", []),
+    ("The first proof is from Bayes, 1763.", []),
+    ("The bound is due to Lee and Kim, 2024.", []),
+    ("O'Neil-Garc\u00eda (1998) and M\u00fcller (1874, chapter two) define it.", []),
+    ("*Smith et al.* (2023) give the proof.", []),
+    ("arXiv:2401.12345v2 and doi:10.1000/182 were read in full.", []),
+)
+
+
 class TypedNumbers(unittest.TestCase):
+    def test_sentences_from_real_claims(self):
+        for text, want in SENTENCES:
+            with self.subTest(text):
+                self.assertEqual(typed_numbers(text, strict=True), want)
+
+    def test_the_limits_that_the_command_reference_names(self):
+        """docs/cli.md says what is still missed and what is flagged without need. A change here belongs there too."""
+        page = (Path(__file__).resolve().parents[1] / "docs" / "cli.md").read_text(encoding="utf-8")
+        for text in ("MMLU83.2", "N100", "gain-5", "acc_95", "Model X2", "#95", "Baseline, 2000, seeds", "# Accuracy 5"):
+            self.assertEqual(typed_numbers(text, strict=True), [], text)
+            self.assertIn("`%s`" % text, page)
+        for text in ("in 2023", "the Smith 2023 method", "Python 3.11", "recall@10"):
+            self.assertTrue(typed_numbers(text, strict=True), text)
+            self.assertIn("`%s`" % text, page)
+        for text in ("(Smith, 2023)", "python3.11", "x_2"):
+            self.assertEqual(typed_numbers(text, strict=True), [], text)
+            self.assertIn("`%s`" % text, page)
+
     def test_every_kind_of_typed_number_is_caught(self):
         for text, want in (
                 ("We solved 95 out of 100 tasks.", ["95 out of 100"]), ("It won 19 of 20 rounds", ["19 of 20"]),
@@ -347,7 +633,8 @@ class Rendered(Evaluated):
         for number, want in (("{{E1}}s", "had 2s lower"), ("{{E2:.0f}}%", "had 200% lower"), ("{{C1}}%", "had 99.9% (constant) lower"),
                              ("{{C2:.1f}}%", "had 99.9% (constant) lower"), ("{{X1}}", "had 9.5 (exploratory) lower"),
                              ("{{C3:.1f}}", "had 99.9 (uses constant C1) lower"), ("`--n {{C1}}`", "had `--n 99.9` (constant) lower"),
-                             ("{{X1}}, {{C1}}", "had 9.5 (exploratory), 99.9 (constant) lower")):
+                             ("{{X1}}, {{C1}}", "had 9.5 (exploratory), 99.9 (constant) lower"),
+                             ("`a` {{X1}} and `b`", "had `a` 9.5 (exploratory) and `b` lower")):
             with self.subTest(number):
                 self.assertIn(want, self.render(number))
 

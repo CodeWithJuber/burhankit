@@ -1,4 +1,5 @@
 """The gates, the lens lines and the step shifts."""
+import json
 import re
 import unittest
 
@@ -44,6 +45,25 @@ class Searches(NewRun):
         self.start()
         self.rows(*[{"query": "a \\| b %d" % i} for i in range(10)])
         self.g1(ok=True)
+
+    def test_a_row_that_says_known_needs_a_reason_for_new(self):
+        self.b("init", "--lens", "none", ok=True)
+        self.rows(*[{} for _ in range(10)])
+        page = self.dir / "novelty.md"
+        text = page.read_text()
+        page.write_text(text.replace("| open |", "| Known, see the link |", 2))
+        r = self.b("gate", "g1", "--verdict", "new", ok=False)
+        self.assertIn("says 'known' in row", r.stderr)
+        self.assertNotIn("g1", self.state["gates"])
+        self.b("gate", "g1", "--verdict", "new", "--reason", " ", ok=False)
+        self.b("gate", "g1", "--verdict", "new", "--reason", "Both papers stop at small inputs.", ok=True)
+        g1 = self.state["gates"]["g1"]
+        self.assertEqual((g1["reason"], len(g1["known_rows"])), ("Both papers stop at small inputs.", 2))
+        self.assertIn("Both papers stop at small inputs.", (self.dir / ".burhan" / "log.jsonl").read_text())
+        for cell in ("nothing known", "unknown", "not known", "not yet known", "new", "variant"):
+            page.write_text(text.replace("| open |", "| %s |" % cell))
+            self.b("gate", "g1", "--verdict", "new", ok=True)
+            self.assertNotIn("reason", self.state["gates"]["g1"])
 
     def test_a_lower_bar_makes_the_gate_provisional(self):
         self.start()
@@ -199,6 +219,26 @@ class LensInput(NewRun):
         self.edit_state(verdicts={"S1": {"result": "fail"}}, lens_log=[])
         self.assertEqual(missing(), ["the root question, S0 or S1", "G1", "stuck"])
 
+    def test_what_is_missing_comes_with_the_command_that_writes_it(self):
+        self.b("init", ok=True)
+        self.claim()
+        self.edit_state(verdicts={"S1": {"result": "fail"}})
+        said = next(l for l in self.b("check", ok=False).stdout.splitlines() if "no lens line for stuck" in l)
+        self.assertIn("burhan lens stuck --at STATE --passage", said)
+        self.assertIn("cannot be skipped", said)
+        self.assertNotIn("--skip", said)
+
+    def test_status_names_the_lens_line_that_the_next_gate_needs(self):
+        def step():
+            return re.search(r"Next: (.*)", self.b("status", ok=True).stdout).group(1)
+        self.b("init", "--mode", "light", ok=True)
+        self.assertIn("burhan lens G1 --passage", step())
+        self.assertIn("burhan lens G1 --passage", self.hook("session-start").stdout)
+        self.line("G1")
+        self.assertNotIn("burhan lens", step())
+        self.edit_state(gates={"g1": {"result": "pass", "rows": 3, "verdict": "open"}})
+        self.assertIn("burhan lens G2 --passage", step())
+
     def test_the_session_message_names_the_bounded_lines(self):
         self.b("init", ok=True)
         out = self.hook("session-start").stdout
@@ -215,6 +255,16 @@ class OldLens(OldRun):
         for s in ("S0", "S1", "S4", "S9"):
             self.assertIn("no lens line for %s " % s, out)
         self.b("lens", "S3", "--skip", "one piece", ok=True)
+
+
+class Ready(RunCase):
+    def test_status_names_the_lens_when_only_its_line_is_missing(self):
+        self.to_verdicts()
+        self.claim(status="draft")
+        self.assertIn("Next: burhan promote claimed", self.b("status", ok=True).stdout)
+        p = self.dir / ".burhan" / "state.json"
+        p.write_text(json.dumps({**self.state, "lens": "quranic"}))
+        self.assertRegex(self.b("status", ok=True).stdout, "Next: .*burhan lens S0 --passage")
 
 
 class Steps(RunCase):

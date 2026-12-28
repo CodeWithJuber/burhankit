@@ -70,8 +70,8 @@ numbers did not fully hold.
 ## Version 2.3 in this kit
 
 The kit turns the rules a machine can check into commands, hooks and checks, and adds:
-numbers enter a claim only through a ledger, and an assumptions log that caps a claim at
-conjecture while anything it rests on is unresolved.
+numbers enter a claim only through a ledger, and an assumptions log whose open entries the claim
+must list under Conjecture or Open.
 
 ## Version 2.4: the first run made with this kit
 
@@ -123,6 +123,14 @@ not by a run that went wrong.
 | Sealed files stayed readable in their place. One `cat data/*` opened them, and only the hook stood in the way | Sealed data moves into the vault until the evaluation. The hook is the second guard, not the only one |
 | A result file could be edited after the evaluation, and a typed value could enter as `--const` or through `burhan stats`. Neither showed in the claim | A ledger entry keeps the hash and the origin of its file, and the claim says beside the number what it is |
 | Only typed decimals and percentages were found. `95 out of 100`, `400ms` and a number in a code span passed | Every typed number in the claim is an error; a chosen number goes in with `--const` |
+| `x10 faster`, `ACC93.4`, `[95]` and a line that began with "Status quo" hid their numbers, and `Smith et al., 2023` was refused | The number check was written again against a list of 64 sentences, half with numbers to find and half without |
+| A key that held `null` became evidence: `E1 = None` | A source holds a number or true/false |
+| The baseline was typed into the expression, `100 * (1 - E2 / 9.0)`, and the result passed as measured | The claim names the typed number, and no test passes on it alone unless the card names it |
+| "All tests passed" stood under the title, in no section, and an invented arXiv number stood under Scope. The check passed | The claim has fixed sections, and every link, arXiv number and DOI must be in the source log |
+| A chosen number under Claim was marked only on the rendered page | The check warns too |
+| Ten rows said "known", and the gate passed with "new" | `new` needs a reason when a row says "known" |
+| `burhan stats --out notes.md` replaced a file of notes when it ran outside a run | It replaces only files that `burhan stats` wrote |
+| The quick start in the README stopped at its first gate | A test runs the quick start word for word |
 | A rehearsal only had to name the script, so another command could stand in for the evaluation | The rehearsal is the command on the card. Only its data arguments may differ |
 | Ten copies of one query passed the novelty gate, and a provisional pass was not visible in the claim | Different queries are counted, and the claim says "provisional" |
 | The loop from the gates back to the problem had no end | After five returns the run stops until a person decides |
@@ -141,4 +149,19 @@ not by a run that went wrong.
 | Ten hypotheses could say the same thing in other words, or a refuted one could still carry the claim | Hypotheses are recorded and linked to their tests. A close one needs a reason, and a claim may not rest on a refuted one |
 | "Treat the stuck part as its own run" had no limit and no record, and nothing kept a part's answer from passing for the parent's own measurement | A child run counts against limits for the whole tree, and its answer is only reported to the parent |
 | Files were read in the encoding of the machine, so a card with Arabic or Urdu text broke on Windows | Every text file is read and written as UTF-8, and the tests fail on a call that leaves the encoding out |
+| `git clean -fdx`, `git stash -a` or a `find` that deletes took the only copy of the sealed data along, and `git stash -u` took the record of the run | The hook refuses a clean-up that would take the vault or a record that git does not hold, and names a way to leave them out |
+| The hook refused `cat data/train/labels.csv` because another `labels.csv` was sealed, and a commit message that named the file. Work that is stopped for nothing teaches people to switch the hook off | A command is refused when it reaches the sealed path itself. Text that is only shown or stored is no read, unless something on the line could run it |
+| Two sealed files with the same content stopped the evaluation, a frozen script with a space in its name could not be frozen, and a file name that is not UTF-8 left the run half sealed | Each file opens under a name of its own, a name in backticks may hold spaces, and a name the record cannot hold is refused before anything is sealed |
+| A checkout without the held-out data failed `burhan check`, so CI could not run it | `burhan check --without-data` warns about data that is not there and says that it was not checked. What is there is still compared |
 | A claim was corrected after its review, and the page with the numbers filled in still showed the old text | `burhan check` compares `claim.rendered.md` with the claim, and `burhan promote` writes it again |
+| An evaluation came out badly, nobody judged it, and after a rerun only the second one was judged. Nothing said so | An evaluation that was run again before every test was judged on it stands under "What failed" |
+| `verdict S1 pass` was accepted on the number -33.33, where the test asked for at least 10 | Without a rule, the verdict, the check and the request put the number beside the words |
+| A claim rose above `claimed` after a verifier said `partly`, and a second verifier's `confirmed` hid the first one's `refuted` | Only `confirmed` lifts a claim. Another answer stands until the text changes and is verified again |
+| `metric.py`, which the frozen script imports, was changed after the freeze | What a frozen Python file imports from the run folder is frozen too. Other code that changed is recorded with the evaluation |
+| The evaluation command read development data, and its result was claimed as held-out | When nothing names the sealed data, the freeze, the check and the request say so |
+| A file that another program wrote during the evaluation counted as its output | The kit says "changed while it ran", and labels a number from a file that nothing frozen names |
+| `git stash -u` took the run state away, and the next evaluation ran as number 1 | Evaluations are counted in the vault too, and the kit stops when the state knows of fewer |
+| With `*.log` in `.gitignore`, a clone of a run failed its check | New logs end in `.txt` |
+| A kill test had fired, and the claim stayed positive without a word | The check warns, and the request opens with it |
+| An assumption was resolved with the words "common knowledge", and the verifier never saw it | The request lists every resolved assumption with its evidence |
+| A claim rose above `claimed`, and gate G3 never ran | In a run with gates every status above `claimed` needs G3 |

@@ -18,7 +18,7 @@ from pathlib import Path
 from statistics import NormalDist, fmean
 
 from . import __version__
-from .core import STATE_DIR, Run, die, find_root, get_run
+from .core import STATE_DIR, Run, die, find_root, follow, get_run
 
 LEVEL = 0.95
 EXACT_LIMIT = 200_000       # rearrangements; 10 against 10 runs, or 17 pairs, are still counted in full
@@ -474,11 +474,10 @@ def _from_file(spec, run):
         data = json.loads(raw)
     except (ValueError, RecursionError):
         raise ValueError("%s is not valid JSON" % fname) from None
-    for part in [x for x in key.split(".") if x]:
-        try:
-            data = data[int(part) if isinstance(data, list) else part]
-        except (KeyError, IndexError, ValueError, TypeError):
-            raise ValueError("no key '%s' in %s" % (part, fname)) from None
+    try:
+        data = follow(data, key)
+    except LookupError as e:
+        raise ValueError("no key '%s' in %s" % (e.args[0], fname)) from None
     return data, {"origin": "file", "file": run.rel(path) if run else fname, "key": key, "sha256": hashlib.sha256(raw).hexdigest()}
 
 
@@ -509,19 +508,25 @@ def _inputs(args, names, run):
 
 
 def _check_target(run, out, sources):
-    """The name --out has inside the run, or None outside it. Refuses to write over anything it did not write."""
+    """The name --out has inside the run, or None outside it. Refuses to write over anything `burhan stats` did not write."""
     path = Path(out).resolve()
     if path in [Path(s.partition("#")[0]).resolve() for s in sources or ()]:
         raise ValueError("--out would overwrite an input: %s" % out)
-    rel = run.rel(path) if run else None
-    if rel is None:
-        return None
-    st = run.state
-    if rel.startswith(STATE_DIR + "/") or rel in st.get("sealed", {}) or rel in (st.get("freeze") or {}).get("files", {}):
+    rel, st = run.rel(path) if run else None, run.state if run else {}
+    if rel and (rel.startswith(STATE_DIR + "/") or rel in st.get("sealed", {}) or rel in (st.get("freeze") or {}).get("files", {})):
         raise ValueError("%s is protected in this run: choose another name for --out" % rel)
-    if path.exists() and rel not in st.get("stats_outputs", {}):
-        raise ValueError("%s exists and was not written by burhan stats: choose another name for --out" % rel)
+    if path.exists() and not (_own_file(path) and (not rel or rel in st.get("stats_outputs", {}))):
+        raise ValueError("%s exists and was not written by burhan stats: choose another name for --out" % (rel or out))
     return rel
+
+
+def _own_file(path):
+    """Does the file say that `burhan stats` wrote it? Outside a run there is no other record of that."""
+    try:
+        made = json.loads(path.read_text(encoding="utf-8"))["provenance"]
+        return made["tool"].startswith("burhan ") and made["command"].startswith("stats ")
+    except (OSError, ValueError, TypeError, KeyError, AttributeError, RecursionError):
+        return False
 
 
 def cmd_stats(args):

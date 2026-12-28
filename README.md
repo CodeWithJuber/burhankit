@@ -3,7 +3,7 @@
 [![CI](https://github.com/CodeWithJuber/burhankit/actions/workflows/ci.yml/badge.svg)](https://github.com/CodeWithJuber/burhankit/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue.svg)](https://www.python.org/downloads/)
-[![Version 0.2.0](https://img.shields.io/badge/version-0.2.0-teal.svg)](src/burhan/__init__.py)
+[![Version 0.2.1](https://img.shields.io/badge/version-0.2.1-teal.svg)](src/burhan/__init__.py)
 
 **A research kit for AI agents that will not claim what it has not proved.**
 
@@ -137,19 +137,20 @@ Full algorithm, with the adjust-by-signed-steps procedure and the eight verify c
 
 | The failure | What Burhan does about it |
 | --- | --- |
-| A number that was never measured | Numbers reach a claim only through a ledger that reads them from result files. Typed numbers fail the check |
+| A number that was never measured | Numbers reach a claim only through a ledger that reads them from result files. Typed digits fail the check, and a number typed into an expression is named beside the result |
 | A test written after the result | The problem card and the evaluation are frozen and hashed first |
-| Peeking at test data | Held-out data moves into a vault until the frozen evaluation, which runs once. A hook blocks the agent from opening the vault. This stops accidents and shortcuts, not someone with a shell who means to |
-| An assumption that became a fact | Assumptions are logged. An unresolved one caps the claim at conjecture |
+| Peeking at test data | Held-out data moves into a vault until the frozen evaluation. A second evaluation needs a reason and is reported. A hook blocks the agent from opening the vault. This stops accidents and shortcuts, not someone with a shell who means to |
+| An assumption that became a fact | Assumptions are logged. The claim must list each unresolved one under Conjecture or Open |
 | A failed test argued away | Failed tests are reported first, by id. A fired kill test stands |
 | Self-graded work | Status cannot rise above `claimed` without an independent verifier, who gets the failures first |
 | A verdict that outlived its evidence | A verdict and a verification go stale when the result, the frozen files or the claim change, and the check fails until they are done again |
 | A status typed by hand | `burhan promote` checks the proof of a level. The top levels need a person's recorded approval |
 | The same idea tested twice under two names | Hypotheses are recorded and linked to their tests. A close one is refused until you say why both are needed |
-| An invented reference | Every cited link must be logged as opened |
-| "It is new" with no search | A novelty gate needs logged searches, and repeats before the claim |
+| An invented reference | Every link, arXiv number and DOI in the claim must be logged as opened |
+| A sentence that no check reads | The claim has fixed sections. Text above them, or in a section of your own, is refused |
+| "It is new" with no search | A novelty gate needs logged searches, and repeats before the claim. "New" beside a search that says "known" needs a reason |
 
-Twenty-two rules in all: [docs/rules.md](docs/rules.md). The method behind them:
+Twenty-three rules in all: [docs/rules.md](docs/rules.md). The method behind them:
 [docs/algorithm.md](docs/algorithm.md). How each rule was earned from a real mistake:
 [docs/lessons.md](docs/lessons.md).
 
@@ -169,49 +170,148 @@ Twenty-two rules in all: [docs/rules.md](docs/rules.md). The method behind them:
 ```bash
 pipx install git+https://github.com/CodeWithJuber/burhankit     # or: pip install git+https://...
 # or run it straight from a checkout: python3 burhankit/scripts/burhan
-
-mkdir my-study && cd my-study
-burhan init --type empirical        # also: analysis, build, math, review
-burhan status                       # always says what comes next
 ```
 
-A run, start to finish:
+Here is a whole run, small enough to paste into a terminal. It asks whether the median or the mean
+comes closer to the true value when readings have spikes. The data are made up by a script, and the
+searches and lens lines only show the form. In your own run, write what you really did.
 
 ```bash
-# 1. Frame the problem in card.md. Log each prior-work search in novelty.md.
-burhan gate g1 --verdict open --provisional         # is it new?
-burhan gate g2 --scores 1,2,1,2,2 --by critic       # is it worth it?
+mkdir my-study && cd my-study
+burhan init --mode light            # fewer searches than a full run; --type is empirical unless you say otherwise
 
-# 2. Build on development data. Log what you take for granted.
-burhan assume add "the two groups were sampled the same way"
+# 1. Is it new, and is it worth it? Log each search, the empty ones too.
+#    The Quranic lens is on. Fetch and read each passage first. Then name what you read, and the one action it led to.
+burhan lens S0 --passage 96:1-5 --source "the translation and tafsir you read" --action "ask who averages readings that have spikes"
+cat >> novelty.md <<EOF
+| 1 | $(date +%F) | a paper index | median or mean with outliers | example row | variant |
+| 2 | $(date +%F) | a paper index | sensor readings with spikes | example row | open |
+| 3 | $(date +%F) | the web | robust average benchmark | example row | nothing found |
+EOF
+burhan lens G1 --passage 12:76 --source "the translation and tafsir you read" --action "look for cases where the median is known to lose"
+burhan gate g1 --verdict open
+burhan lens G2 --passage 39:18 --source "the translation and tafsir you read" --action "keep the plain mean as the baseline"
+burhan gate g2 --scores 1,2,1,2,2 --by "a critic, not you"
 
-# 3. Write the tests on the card BEFORE any held-out result. Then lock everything.
-#    The card also holds the one evaluation command, here: python evaluate.py
-burhan hypothesis add "the new method has a lower error"    # optional
-burhan link S1 tests H1
+# 2. Make the data and the evaluation. Log what you take for granted.
+mkdir data
+cat > make_data.py <<'EOF'
+import json, random
+for name, seed in (("dev", 1), ("heldout", 2)):
+    rng, sets = random.Random(seed), []
+    for i in range(400):
+        true, spiky = rng.uniform(0, 100), i % 2 == 0
+        spike = [rng.choice((-50, 50)) if spiky and rng.random() < 0.1 else 0 for _ in range(15)]
+        sets.append({"true": true, "spiky": spiky, "readings": [true + rng.gauss(0, 1) + s for s in spike]})
+    with open(f"data/{name}.json", "w") as f:
+        json.dump(sets, f)
+EOF
+python3 make_data.py
+cat > evaluate.py <<'EOF'
+import json, statistics, sys
+data, out = sys.argv[1:]
+with open(data) as f:
+    sets = json.load(f)
+def error(method, spiky):
+    return statistics.mean(abs(method(s["readings"]) - s["true"]) for s in sets if s["spiky"] == spiky)
+result = {name: {"mean": error(statistics.mean, spiky), "median": error(statistics.median, spiky)}
+          for name, spiky in (("spiky", True), ("clean", False))}
+with open(out, "w") as f:
+    json.dump(result, f)
+EOF
+burhan assume add "real spikes are as rare as the made-up ones"
+
+# 3. Write the plan BEFORE any held-out result. A test with a rule in braces is judged by the tool.
+cat > card.md <<'EOF'
+# Median or mean when readings have spikes
+## Question
+Is the median of a set of readings closer to the true value than the mean when some readings are spikes?
+## In plain words
+A few readings are far off. We ask which average is hurt less.
+## Gap measure
+The average distance from the true value, on held-out sets.
+## Strongest baseline
+The mean of the same readings.
+## Hypothesis
+The median ignores a few spikes, so its error is lower.
+## Tests
+E3 is how much lower the error of the median is on spiky sets, in percent. E6 is how much higher it is on clean sets.
+- S1: the median has at least 30% lower error on spiky sets {pass if E3 >= 30}
+- K1: we are wrong if the median is no better on spiky sets {pass if E3 > 0}
+- M1: on clean sets the error of the median is at most 10% higher {pass if E6 <= 10}
+## Data and seeds
+make_data.py writes both files with fixed seeds. data/heldout.json is sealed.
+## Frozen files
+- evaluate.py
+## Evaluation command
+python3 evaluate.py data/heldout.json results.json
+## Given, not learned
+none
+EOF
+burhan hypothesis add "the median is closer than the mean when readings have spikes"    # optional
+for t in S1 K1 M1; do burhan link $t tests H1; done
 burhan seal data/heldout.json
-burhan dry -- python evaluate.py data/dev.json      # rehearse on development data
+burhan dry -- python3 evaluate.py data/dev.json dev_results.json    # rehearse on development data
 burhan freeze
 
-# 4. Open the held-out data once, through the frozen evaluation.
-burhan eval                                         # runs the command on the card
-burhan evidence add E1 --source results.json#model.error
-burhan evidence add E2 --source results.json#baseline.error
+# 4. Open the held-out data once, through the frozen evaluation. Numbers go into the ledger, not into the text.
+burhan eval                         # runs the command on the card
+burhan evidence add E1 --source results.json#spiky.median
+burhan evidence add E2 --source results.json#spiky.mean
 burhan evidence add E3 --expr "100 * (1 - E1 / E2)"
-burhan verdict S1 pass --evidence E3
-burhan verdict M1 fail --evidence E4               # a failure is a result
+burhan evidence add E4 --source results.json#clean.median
+burhan evidence add E5 --source results.json#clean.mean
+burhan evidence add E6 --expr "100 * (E4 / E5 - 1)"
+burhan verdict S1
+burhan verdict K1
+burhan verdict M1                   # this one fails, and a failure is a result
+burhan lens stuck --at S6 --passage 12:87 --source "the translation and tafsir you read" --action "report the failure and name what to try next"
 
-# 5. Write claim.md with {{E3:.1f}} placeholders. End each statement with [tests: S1].
-burhan failures                                     # writes the failed tests first
-burhan check                                        # every machine-checkable rule
-burhan promote claimed                              # writes the status, once it is earned
-burhan render                                       # claim.rendered.md with provenance
+# 5. Write the claim. Failed tests come first, and each statement names the tests it rests on.
+cat > claim.md <<'EOF'
+# Median or mean when readings have spikes
+Status: draft
+## What failed
+## Claim
+On readings with spikes, the median had {{E3:.0f}}% lower error than the mean. [tests: S1, K1]
+## Scope
+Made-up readings with rare, large spikes.
+## Layers
+### Established
+none
+### Measured
+The error was {{E1:.2f}} for the median and {{E2:.2f}} for the mean on spiky sets. [tests: S1, K1]
+### Inference
+On clean sets the median had {{E6:.0f}}% higher error, so it is not a free replacement.
+### Conjecture
+A mean that drops the extreme readings may do well on both.
+### Open
+A1: whether real spikes are as rare as these.
+## Given, not learned
+none
+## Deviations and reruns
+none
+EOF
+burhan failures                     # writes the failed tests under "What failed"
+burhan check                        # every rule a machine can check
+burhan promote claimed              # writes the status, once it is earned
+burhan render                       # claim.rendered.md, with a source for every number
+burhan verify pack                  # verification_request.md, for somebody who did not do the work
+```
 
-# 6. Independent verification, then the last gate.
-burhan verify pack
-burhan verify record --by verifier --result confirmed --independent --report report.md
-burhan promote machine_checked
+`burhan status` always says what comes next. To run without the lens, start with
+`burhan init --lens none` and leave out the `burhan lens` lines. On Windows, use Git Bash and write
+`python` where your system has no `python3`.
+
+Now give the folder and `verification_request.md` to a separate person or agent. They write what they
+found in `report.md`. If they confirm the claim, record it, search once more, and pass the last gate:
+
+```bash
+burhan verify record --by "the verifier's name" --result confirmed --independent --report report.md
+echo "| 4 | $(date +%F) | the web | median or mean with outliers | example row | nothing found |" >> novelty.md
+burhan lens G3 --passage 2:111 --source "the translation and tafsir you read" --action "search once more before claiming"
 burhan gate g3
+burhan promote machine_checked
 ```
 
 ## Use it anywhere — any agent, any chat AI, no agent
@@ -282,7 +382,7 @@ The CLI and the templates work for a person just as well. `burhan init`,
 then follow `burhan status` — it always says what comes next.
 
 **Git and CI.** `hooks/git/pre-commit` blocks a commit whose claim fails `burhan check`. In CI,
-run `burhan check` in the run folder.
+run `burhan check` in the run folder, with `--without-data` when the held-out data is not in the checkout.
 
 More: [docs/integrations.md](docs/integrations.md), [docs/cli.md](docs/cli.md).
 
@@ -301,7 +401,8 @@ knows, where is the proof, am I claiming more than I know. A lens ties those que
 text the researcher holds to. The author's lens is the Quran, on by default in `burhan init`,
 used under strict rules: text fetched from a canonical source and never quoted from memory,
 reflection labelled as reflection, no "scientific miracle" claims, and the lens never decides
-a test. A run can turn it off with `--lens none`; the gates and tests are identical either way. See [docs/lens.md](docs/lens.md).
+a test. With the lens on, each gate asks for its lens line first. What the gates and tests measure is the same
+either way. A run can turn it off with `--lens none`. See [docs/lens.md](docs/lens.md).
 
 ## Honest limits
 
@@ -312,7 +413,9 @@ a test. A run can turn it off with `--lens none`; the gates and tests are identi
   the reader's.
 - A novelty gate cannot prove novelty. It can only show how hard you looked.
 - Verification by another AI agent is not peer review. The status ladder keeps them apart.
-- The typed-number check finds digits, not number words such as "three times".
+- The typed-number check finds digits, not number words such as "three times". Some digits written against a word
+  are missed too: [docs/cli.md](docs/cli.md#numbers-typed-in-the-claim) lists them.
+- The check that a source was opened compares the claim with a log that the author writes.
 - The records show changes, but someone with a shell who rewrites the state and the log together leaves
   no trace.
 - The limits on child runs (three levels, eight questions) are a choice, not a measured optimum.

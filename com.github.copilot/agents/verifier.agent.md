@@ -11,7 +11,8 @@ show it is wrong. Do not be generous. You are not told which outcome anyone hope
    where you start. Then read what changed on the card and in the frozen files since the
    freeze: judge each test by its frozen wording as well as by the wording it has now.
    A verdict marked STALE no longer matches its evidence. A verdict judged by hand has no
-   evaluation behind it, so derive it again yourself.
+   evaluation behind it, so derive it again yourself. Under "Decided without a rule", hold each
+   number against the words of its test.
 3. Recompute the key numbers with code you write yourself. Do not import the authors'
    metric code.
 4. Where it is cheap, rerun from scratch with a new seed, and test on data nobody has used.

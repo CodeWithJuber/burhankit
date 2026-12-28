@@ -205,10 +205,10 @@ class Evaluation(Base):
         self.to_verdicts()
         self.claim()
         self.b("check", ok=True)
-        for name in ("eval_1.json", "eval_1.log"):
+        for name in ("eval_1.json", "eval_1.txt"):
             p = self.dir / ".burhan" / name
             was = p.read_bytes()
-            p.write_bytes(was.replace(b"done", b"fine") if name.endswith("log") else was.replace(b'"exit":0', b'"exit":1'))
+            p.write_bytes(was.replace(b"done", b"fine") if name.endswith("txt") else was.replace(b'"exit":0', b'"exit":1'))
             self.fails("check", says="evaluation #1 is missing or was changed")
             p.write_bytes(was)
         self.b("check", ok=True)
@@ -279,7 +279,7 @@ class Evaluation(Base):
                            "print('err', file=sys.stderr)\n")
         self.b("eval", ok=True)
         self.assertEqual(self.state["evals"][0]["status"], "finished")
-        self.assertIn(b"--- stderr ---\nerr", (self.dir / ".burhan" / "eval_1.log").read_bytes())
+        self.assertIn(b"--- stderr ---\nerr", (self.dir / ".burhan" / "eval_1.txt").read_bytes())
 
     def test_a_command_that_never_needed_the_sealed_data_is_pointed_out(self):
         self.frozen(card=self.card("%s evaluate.py\n" % CARD_PY, "%s evaluate.py dev.json\n" % CARD_PY))
@@ -319,6 +319,7 @@ class Stale(Base):
         self.b("check", ok=True)
 
     def test_a_changed_claim_makes_the_verification_stale_and_a_new_status_does_not(self):
+        self.g3()
         self.b("promote", "machine_checked", ok=True)
         self.b("check", ok=True)
         self.edit("claim.md", "One data set.", "Every data set, every language.")
@@ -479,6 +480,7 @@ class Verdicts(Base):
         self.fails("promote", "machine_checked", says="no verification by a separate verifier")
         self.verify()
         self.assertIn("Judged by hand: re-derived", (self.dir / "verification_request.md").read_text())
+        self.g3()
         self.b("promote", "machine_checked", ok=True)
         self.b("check", ok=True)
 
@@ -579,6 +581,7 @@ class Status(Base):
         self.b("promote", "claimed", ok=True)
         self.b("check", ok=True)
         self.verify()
+        self.g3()
         self.level("machine_checked")
         self.fails("check", says="status machine_checked was typed by hand")
         self.b("promote", "machine_checked", ok=True)
@@ -599,6 +602,7 @@ class Status(Base):
         self.fails(*rec, "--report", "report.md", says="with text in it")
         (self.dir / "report.md").write_text("CONFIRMED\n")
         self.b(*rec, "--report", "report.md", ok=True)
+        self.g3()
         self.b("promote", "independently_checked", ok=True)
         self.assertEqual(self.state["promotions"][-1]["verification"]["report_sha"], core.sha256(self.dir / "report.md"))
         (self.dir / "report.md").write_text("CONFIRMED, really\n")
@@ -629,6 +633,7 @@ class Status(Base):
     def test_the_top_levels_need_a_person(self):
         self.claim()
         self.verify()
+        self.g3()
         for level in ("human_explained", "peer_reviewed", "accepted"):
             self.fails("promote", level, says="needs a person's recorded approval")
             self.level(level)
@@ -735,9 +740,9 @@ class CommandLine(Base):
         (self.dir / ".burhan" / "state.json").write_text("{")
         self.fails("status", says="cannot be read")
 
-    def test_init_starts_schema_2_and_says_the_lens_is_on(self):
+    def test_init_starts_schema_3_and_says_the_lens_is_on(self):
         out = self.b("init", ok=True).stdout
-        self.assertEqual(self.state["schema"], 2)
+        self.assertEqual(self.state["schema"], 3)
         self.assertEqual(len([l for l in out.splitlines() if "Quranic lens is on" in l and "--lens none" in l]), 1)
         shutil.rmtree(self.dir / ".burhan")
         self.assertNotIn("lens", self.b("init", "--lens", "none", ok=True).stdout)

@@ -20,7 +20,8 @@ import sys
 from pathlib import Path
 
 from . import __version__, checkpoint, contract, gates, graph, hooks, integrity, ledger, lens, recurse, review, sealed, stats, status
-from .core import RULES_HEADING, STATE_DIR, TEMPLATES, TYPES, FolderLock, Run, die, now
+from .core import (RULES_HEADING, STATE_DIR, TEMPLATES, TYPES, FolderLock, Run, counted_evaluations, die, lost_evaluations,
+                   now)
 
 MODULES = (status, gates, lens, sealed, integrity, ledger, graph, stats, review, contract, recurse, checkpoint, hooks)
 TYPE_HINTS = {
@@ -39,8 +40,11 @@ def cmd_init(args):
     sd = root / STATE_DIR
     if (sd / "state.json").exists():
         die("a run already exists in %s" % root)
+    lost = lost_evaluations(counted_evaluations(root), 0)
+    if lost:
+        die(lost)
     sd.mkdir(exist_ok=True)
-    state = {"version": __version__, "schema": 2, "created": now(), "type": args.type, "mode": args.mode,
+    state = {"version": __version__, "schema": 3, "created": now(), "type": args.type, "mode": args.mode,
              "lens": args.lens, "gates": {}, "loops": 0, "sealed": {}, "assumptions": [],
              "deviations": [], "sources": [], "evals": [], "verdicts": {}}
     if args.review:

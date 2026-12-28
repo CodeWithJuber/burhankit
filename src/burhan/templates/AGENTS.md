@@ -44,7 +44,8 @@ The numbers are the same as in `docs/rules.md` of the kit, which gives the reaso
     covers every world or condition the run tests, not only the main one.
 12. **You do not grade your own work.** Results go to a verifier with a separate context, who
     receives the failed tests first. Without one, the status stays at `claimed`.
-13. **Cite only what you opened.** Log it with `burhan source add URL`. Never invent a reference.
+13. **Cite only what you opened.** Log it with `burhan source add`: a link, an arXiv number or a DOI. Never
+    invent a reference.
     A search that finds nothing is not proof of novelty.
 14. **Never refuse, never fake.** If the problem looks unsolvable, return a named barrier, a
     missing tool, missing data, a weaker version with its first test, or a park note. A failed
@@ -91,9 +92,9 @@ The numbers are the same as in `docs/rules.md` of the kit, which gives the reaso
    record it with `burhan lens STATE ...`; when stuck, `burhan lens stuck --at STATE ...` before recursing.
    `burhan check` asks for these lines.
 7. Write `claim.md` from the ledger. `burhan failures`, `burhan check`, then `burhan promote claimed`.
-8. `burhan verify pack`, hand it to a separate verifier, `burhan verify record`, then
-   `burhan promote machine_checked`.
-9. Gate G3, then hand off.
+8. `burhan verify pack`, hand it to a separate verifier, `burhan verify record`. Unless it says
+   `confirmed`, revise the claim and ask again.
+9. Search again and log it, `burhan gate g3`, `burhan promote machine_checked`, then hand off.
 
 `burhan checkpoint` saves the run's files and `burhan restore CP1` puts them back. What the run did
 stays on record. After a crash, run `burhan recover` first.

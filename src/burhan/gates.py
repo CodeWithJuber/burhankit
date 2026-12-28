@@ -30,6 +30,16 @@ def searches(run):
     return good, bad
 
 
+def _known_rows(run):
+    """The rows of novelty.md whose verdict says that the answer is known."""
+    out = []
+    for i, row in enumerate(novelty_rows(run), 1):
+        cells = [c.strip() for c in re.split(r"(?<!\\)\|", row.strip())[1:]]
+        if re.search(r"(?<!not )(?<!not yet )(?<!nothing )\bknown\b", " ".join(cells[5:]).lower()):
+            out.append(cells[0] or str(i))
+    return out
+
+
 def _search_count(run):
     return len(novelty_rows(run)) if run.legacy else len(searches(run)[0])
 
@@ -86,9 +96,15 @@ def cmd_gate(args):
             die("novelty.md logs %d %ssearches; G1 needs at least %d. A search that finds nothing "
                 "is not proof of novelty, so log the empty ones too.%s"
                 % (distinct, kind, need, "".join("\n  - " + w for w in wrong)))
+        known = [] if run.legacy or args.verdict != "new" else _known_rows(run)
+        if known and not (args.reason or "").strip():
+            die("novelty.md says 'known' in row %s, so the question is not new without an explanation. Correct the row, "
+                "choose another verdict, or say why it is new all the same: --reason '...'" % ", ".join(known))
         ok = args.verdict in ("new", "open")
         gates["g1"] = {"result": "pass" if ok else "fail", "verdict": args.verdict, "rows": rows, "distinct": distinct,
                        "provisional": bool(args.provisional), "note": args.note or "", "time": now()}
+        if known:
+            gates["g1"].update(known_rows=known, reason=args.reason.strip())
     elif args.gate == "g2":
         if gates.get("g1", {}).get("result") != "pass":
             die("G1 has not passed yet")
@@ -106,10 +122,10 @@ def cmd_gate(args):
                        "standard_needed": args.standard or "", "note": args.note or ""}
     else:
         errors, _ = integrity.run_checks(run)
-        reasons = list(errors)
+        reasons = [e for e in errors if e != integrity.NEEDS_G3]
         ver = st.get("verification")
-        if not ver or not ver.get("independent") or ver.get("result") not in ("confirmed", "partly"):
-            reasons.append("no independent verification is recorded")
+        if not ver or not ver.get("independent") or ver.get("result") != "confirmed" or integrity.not_confirmed(run):
+            reasons.append("no independent verifier has confirmed the claim as it stands")
         g1 = gates.get("g1")
         if g1 and _search_count(run) <= g1["rows"]:
             reasons.append("no fresh novelty search since G1: search again and log it in novelty.md")
@@ -189,6 +205,7 @@ def register(sub):
     p.add_argument("gate", choices=["g1", "g2", "g3"])
     p.add_argument("--verdict", choices=["new", "open", "variant", "known"])
     p.add_argument("--provisional", action="store_true", help="search coverage was limited; the claim must then say 'provisional'")
+    p.add_argument("--reason", help="for g1 --verdict new when a row in novelty.md says 'known': why it is new all the same")
     p.add_argument("--min-searches", type=int, help="a lower number than usual also needs --provisional")
     p.add_argument("--scores")
     p.add_argument("--by")

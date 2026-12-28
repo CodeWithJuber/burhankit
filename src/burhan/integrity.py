@@ -16,21 +16,25 @@ import sys
 import time
 
 from . import gates, graph, sealed
-from .core import (STATE_DIR, STATUS_LADDER, TYPES, FolderLock, _frozen_shas, _manifest, canonical,
-                   card_test_lines, card_tests, claim_body, claim_status, die, digest, eval_command,
-                   frozen_list, frozen_script, get_run, inside, log_problems, now, run_files, sections,
-                   sha256, strip_comments)
-from .ledger import PH_RE, claim_checks, fmt, load_ledger, rendered_problem, resolve, support_problem
+from .core import (CODE, STATE_DIR, STATUS_LADDER, TYPES, FolderLock, _frozen_shas, _manifest, canonical,
+                   card_test_lines, card_tests, claim_body, claim_status, count_evaluation, counted_evaluations, die,
+                   digest, eval_command, frozen_list, frozen_script, get_run, inside, log_problems, lost_evaluations,
+                   now, run_files, sections, sha256, strip_comments, with_imports)
+from .ledger import (PH_RE, claim_checks, fmt, load_ledger, outside_sections, rendered_problem, resolve, support_problem,
+                     unlogged_ids)
+from .ledger import rests_on as made_from
 from .lens import lens_errors
 
 CARD_REQUIRED = ["Question", "In plain words", "Gap measure", "Strongest baseline", "Hypothesis",
                  "Tests", "Data and seeds", "Frozen files", "Evaluation command", "Given, not learned"]
 CLAIM_REQUIRED = ["What failed", "Claim", "Scope", "Established", "Measured", "Inference",
                   "Conjecture", "Open", "Given, not learned"]
+CLAIM_SECTIONS = CLAIM_REQUIRED + ["Layers", "Deviations and reruns", "What a stronger claim would need"]
 # the kit's own documents: they change during a run and are nobody's verification report
 KIT_FILES = {"card.md", "claim.md", "claim.rendered.md", "novelty.md", "evidence.json", "lens.md",
              "verification_request.md", "AGENTS.md", "AGENTS.burhan.md"}
 HUMAN_LEVELS = ("human_explained", "peer_reviewed", "accepted")
+NEEDS_G3 = "gate G3 has not passed: search for prior work again, log it in novelty.md, then burhan gate g3"
 KEEP_LIMIT = 2_000_000      # bytes: a larger frozen file is hashed but its text is not kept for the diff
 LINK_RE = re.compile(r"\[tests?:\s*([^\]]*)\]", re.I)
 RULE_RE = re.compile(r"\{\s*pass\s+if\s+([^{}]*)\}\s*\.?\s*$", re.I)
@@ -145,12 +149,27 @@ def _evidence_problem(run, ledger, ids, rule_ids=()):
     return None
 
 
+def values(run, ledger, ids):
+    """'E3 = 25, T3 = 10': the cited numbers, for a person to hold against a test's own words."""
+    out = []
+    for key in ids:
+        try:
+            out.append("%s = %s" % (key, fmt(resolve(run, ledger, key))))
+        except Exception:       # burhan check says why
+            out.append("%s, which does not resolve" % key)
+    return ", ".join(out) or "no number"
+
+
+def _eval_id(e):
+    return digest([e["n"], e.get("status"), e.get("manifest_sha")] if e else None)
+
+
 def _basis(run, ids):
     """What a judgement rests on, as {name: hash}: the frozen tests and files, the latest evaluation,
     and the ledger entries it cites with their values and source files."""
     fz, e = run.state.get("freeze") or {"tests": {}, "files": {}}, last_eval(run)
     out = {"the frozen tests": digest(fz["tests"]),
-           "the evaluation": digest([e["n"], e.get("status"), e.get("manifest_sha")] if e else None)}
+           "the evaluation": _eval_id(e)}
     for f, meta in fz["files"].items():
         p = run.root / f
         out[f] = (sha256(p) if p.is_file() else "missing") + (" amended" if meta.get("unlocked") else "")
@@ -232,17 +251,42 @@ def report_problem(run, ver):
     return None
 
 
+def verifications(run):
+    """Every recorded verification, oldest first. `same` says whether it was about the words the claim has now."""
+    words, latest = digest(claim_body(_claim_text(run))), run.state.get("verification")
+    earlier = [h for h in run.state.get("history", []) if h.get("kind") == "verification"]
+    # a run from before schema 2 did not record the words, so only its latest verification can count for them
+    return [{**v, "same": v.get("rests_on", {}).get("the claim", words if v is latest else None) == words}
+            for v in earlier + ([latest] if latest else [])]
+
+
+def not_confirmed(run):
+    """The verifications that did not confirm the claim as it now stands. A later one does not undo them."""
+    return [v for v in verifications(run) if v["same"] and v["result"] in ("partly", "refuted")]
+
+
+def verification_lines(run):
+    """Each recorded verification in a few words, oldest first."""
+    return ["%s by %s on %s, for %s%s" % (v["result"], v["by"], v.get("time", "")[:10], "the claim as it stands" if v["same"] else
+                                          "an earlier text of the claim", ": %s" % v["report"] if v.get("report") else "")
+            for v in verifications(run)]
+
+
 def verification_problems(run):
     """Why there is no independent verification to rely on, one line each."""
-    ver, out = run.state.get("verification"), []
-    if not ver or not ver.get("independent") or ver.get("result") not in ("confirmed", "partly"):
-        return ["no verification by a separate verifier is recorded (burhan verify pack, then burhan verify record)"]
+    ver = run.state.get("verification")
+    out = ["%s %s the claim as it stands, and another verifier does not undo that: revise claim.md, then burhan verify pack"
+           % (v["by"], "refuted" if v["result"] == "refuted" else "only partly confirmed") for v in not_confirmed(run)]
+    if not ver or not ver.get("independent"):
+        return ["no verification by a separate verifier is recorded (burhan verify pack, then burhan verify record)"] + out
     changed = stale_verification(run)
     if changed:
         out.append(_stale_line("the verification by %s" % ver["by"], changed, "burhan verify pack, then burhan verify record"))
     bad = report_problem(run, ver)
     if bad:
         out.append("the verification by %s cannot be relied on: %s" % (ver["by"], bad))
+    if not out and ver["result"] != "confirmed":
+        out.append("the verification by %s says '%s', not 'confirmed'" % (ver["by"], ver["result"]))
     return out
 
 
@@ -262,7 +306,23 @@ def failure_lines(run):
     """The lines that must stand under 'What failed', and nothing else."""
     tests = (run.state.get("freeze") or {}).get("tests", {})
     failed = sorted(t for t, v in run.state.get("verdicts", {}).items() if v["result"] == "fail" and t in tests)
-    return ["%s: FAIL. %s" % (t, tests[t]) for t in failed]
+    return ["%s: FAIL. %s" % (t, tests[t]) for t in failed] + [
+        "%s: finished and never judged (%s)" % (_nth(e), ", ".join(e["unjudged"])) for e in run.state.get("evals", []) if e.get("unjudged")]
+
+
+def _nth(e):
+    return "evaluation #%d" % e["n"]
+
+
+def _never_judged(run, e):
+    """The frozen tests that got no verdict from this evaluation, when it finished and could have given one."""
+    if not e or e.get("status", "finished") != "finished" or e["exit"] != 0:
+        return []
+    st = run.state
+    given = [*st.get("verdicts", {}).items(), *((h["test"], h) for h in st.get("history", []) if h.get("kind") == "verdict")]
+    # a verdict from before schema 2 does not say which evaluation it is from
+    judged = {t for t, v in given if v.get("rests_on", {}).get("the evaluation", _eval_id(e)) == _eval_id(e)}
+    return sorted(set(st["freeze"]["tests"]) - judged)
 
 
 def _said_to_fail(section):
@@ -333,7 +393,7 @@ def _eval_record_problems(run):
     return out
 
 
-def run_checks(run, strict_numbers=False, status=None):
+def run_checks(run, strict_numbers=False, status=None, without_data=False):
     """Every rule the kit can check by machine. Returns (errors, warnings). With `status`, the claim is
     checked as if it already had that status."""
     E, W = [], []
@@ -357,6 +417,9 @@ def run_checks(run, strict_numbers=False, status=None):
             if st.get("gates", {}).get(g, {}).get("result") != "pass":
                 E.append("gate %s has not passed (burhan gate %s ...)" % (g.upper(), g))
     E.extend(log_problems(run))
+    lost = lost_evaluations(counted_evaluations(root), len(evals))
+    if lost:
+        E.append(lost)
     stale = stale_verdicts(run)
     if not fz:
         E.append("the problem card is not frozen (burhan freeze)")
@@ -373,6 +436,8 @@ def run_checks(run, strict_numbers=False, status=None):
         if evals and eval_problem(run):
             N.append("%s: no verdict can rest on it (burhan eval --reason '...')" % eval_problem(run))
         E.extend(_eval_record_problems(run))
+        if _unread(run):
+            W.append(_unread(run))
         for tid in fz["tests"]:
             v = verdicts.get(tid)
             if not v:
@@ -383,7 +448,7 @@ def run_checks(run, strict_numbers=False, status=None):
                 bad = _verdict_problem(run, v)
                 if bad:
                     N.append("verdict %s has no support: %s" % (tid, bad))
-    E.extend(sealed.problems(run))
+    E.extend(sealed.problems(run, without_data))
     from . import checkpoint, contract, recurse, review    # they read the checks too, so they cannot be imported at the top
     more_errors, more_warnings = contract.problems(run)
     E.extend(review.problems(run, status) + more_errors)
@@ -405,15 +470,15 @@ def run_checks(run, strict_numbers=False, status=None):
     if sorted(said) != sorted(kit_lines):
         for line in kit_lines:
             if line not in said:
-                tid = line.split(":")[0]
-                (W if lenient and re.search(r"\b%s\b" % tid, secs.get("What failed", "")) else E).append(
-                    "failed test %s is not reported under 'What failed' as the kit writes it (burhan failures)" % tid)
+                what = line.split(":")[0]
+                (W if lenient and re.search(r"\b%s\b" % what, secs.get("What failed", "")) else E).append(
+                    "%s is not reported under 'What failed' as the kit writes it (burhan failures)"
+                    % ("failed test " + what if what in fz["tests"] else what + ", which nobody judged,"))
         if any(line not in kit_lines for line in said):
             N.append("'What failed' holds more than the failed tests. burhan failures writes those lines; "
                      "move your explanation to Inference")
     if kit_lines and re.search(r"nothing failed", secs.get("What failed", ""), re.I):
-        E.append("'What failed' says nothing failed, but these tests failed: "
-                 + ", ".join(l.split(":")[0] for l in kit_lines))
+        E.append("'What failed' says nothing failed, but it must report: " + ", ".join(l.split(":")[0] for l in kit_lines))
     N.extend(link_problems(run, secs))
     N.extend(gates.claim_errors(run, text))
     N.extend(graph.problems(run))
@@ -436,6 +501,23 @@ def run_checks(run, strict_numbers=False, status=None):
                 W.append("verdict %s cites %s, which is not in evidence.json" % (tid, eid))
         if v.get("manual"):
             W.append("verdict %s was judged by hand, not by an evaluation: %s" % (tid, v["manual"]))
+        elif not v.get("by_rule") and tid in (fz or {}).get("tests", {}) and tid not in stale:
+            W.append("no rule decided %s: somebody gave it %s on %s. Compare that with its words: %s"
+                     % (tid, v["result"].upper(), values(run, ledger, v.get("evidence", [])), fz["tests"][tid]))
+        if v["result"] == "fail" and tid.startswith("K"):
+            W.append("the run's own kill test %s failed, so by its own plan the idea is wrong. Say that in the claim: %s"
+                     % (tid, (fz or {}).get("tests", {}).get(tid, "")))
+    marked = {f for e in evals for f in e.get("unnamed", [])}
+    for key, entry in ledger.items():
+        if not isinstance(entry, dict) or str(entry.get("source")).partition("#")[0] not in marked:
+            continue
+        try:
+            unnamed = "unnamed" in made_from(run, ledger, key)
+        except Exception:       # a file that changed or cannot be read, which claim_checks says
+            continue
+        if unnamed:
+            W.append("%s reads %s, which changed while the evaluation ran and is named by no frozen file, nor by the command. "
+                     "Show what wrote it" % (key, entry["source"].partition("#")[0]))
 
     open_text = secs.get("Open", "") + "\n" + secs.get("Conjecture", "")
     for a in st.get("assumptions", []):
@@ -447,9 +529,13 @@ def run_checks(run, strict_numbers=False, status=None):
             E.append("deviation %s is not reported in claim.md: %s" % (d["id"], d["text"][:70]))
 
     nov = root / "novelty.md"
-    opened = set(st.get("sources", [])) | _urls(nov.read_text(encoding="utf-8") if nov.is_file() else "")
+    searched = nov.read_text(encoding="utf-8") if nov.is_file() else ""
+    opened = set(st.get("sources", [])) | _urls(searched)
     for u in sorted(_urls(own_words) - opened - {s.rstrip(".,;:!?*_") for s in opened}):
         E.append("source cited but never logged as opened: %s (burhan source add URL)" % u)
+    (E if st.get("schema", 1) >= 3 else W).extend(outside_sections(text, CLAIM_SECTIONS) + [
+        "source cited but never logged as opened: %s (burhan source add %s)" % (x, x)
+        for x in unlogged_ids(own_words, "\n".join([*st.get("sources", []), searched]))])
 
     if typed and idx > max([STATUS_LADDER.index(p["level"]) for p in st.get("promotions", [])], default=0):
         N.append("status %s was typed by hand: burhan promote %s checks its proof and records it" % (status, status))
@@ -459,10 +545,12 @@ def run_checks(run, strict_numbers=False, status=None):
         if eval_problem(run) and not by_hand:
             E.append("status %s needs a frozen evaluation that finished cleanly: %s" % (status, eval_problem(run)))
         E.extend("status %s: %s" % (status, line) for line in verification_problems(run))
+        if run.gated and st.get("gates", {}).get("g3", {}).get("result") != "pass":
+            (W if run.legacy else E).append(NEEDS_G3)
     elif ver and stale_verification(run):
         E.append(_stale_line("the verification by %s" % ver["by"], stale_verification(run),
                              "burhan verify pack, then burhan verify record"))
-    if ver and ver.get("result") == "refuted" and idx > 0:
+    if idx > 0 and (ver and ver.get("result") == "refuted" or any(v["result"] == "refuted" for v in not_confirmed(run))):
         E.append("the verifier refuted the claim: set Status back to draft until it is revised")
     E.extend(lens_errors(run, idx))
     if run.pilot:
@@ -602,9 +690,9 @@ def cmd_freeze(args):
         for e in errs:
             print("  - " + e)
         die("the card cannot be frozen yet (%d problems)" % len(errs))
-    command = eval_command(text)
+    command, imported = eval_command(text), with_imports(run.root, files)[len(files):]
     st["freeze"] = {"time": now(), "tests": tests, "command": command, "files": {}}
-    for f in ["card.md"] + files:
+    for f in ["card.md"] + files + imported:
         sha = sha256(run.root / f)
         st["freeze"]["files"][f] = {"sha": sha, "first_sha": sha, "unlocked": False}
         _keep_frozen(run, f)
@@ -616,21 +704,72 @@ def cmd_freeze(args):
     (run.root / STATE_DIR / "manifest_freeze.json").write_text(json.dumps(present, indent=1) + "\n", encoding="utf-8")
     st["freeze"]["files_present"] = len(present)
     run.save()
-    run.log("freeze", tests=list(tests), files=["card.md"] + files, command=command)
+    run.log("freeze", tests=list(tests), files=list(st["freeze"]["files"]), command=command)
     print("Frozen: card.md and %s" % ", ".join(files))
+    if imported:
+        print("Frozen too, because a frozen file imports it: %s" % ", ".join(imported))
     print("Tests on record: " + ", ".join("%s%s" % (t, " (the tool judges it)" if parse_rule(tests[t]) else "") for t in sorted(tests)))
-    if _ran_without_sealed(run):
-        print("Note: this same command ran cleanly while the sealed files were out of reach, so nothing shows that "
-              "it reads them. The verifier will be told.")
+    if _unread(run):
+        print("Note: %s. The verifier will be told." % _unread(run))
     if command or run.legacy:
         print("Next: burhan eval" + ("" if command else " -- <the evaluation command>"))
     else:
         print("Next: burhan verdict ID pass|fail --manual '...'")
 
 
-def _ran_without_sealed(run):
-    cmd = run.state["freeze"].get("command")
-    return bool(run.state.get("sealed") and cmd) and any(d["exit"] == 0 and d["cmd"] == cmd for d in run.state.get("dry", []))
+def _frozen_text(run, cmd):
+    """The command and the text of the frozen files, to look for names in. The card and other prose open and write nothing."""
+    out = ["'%s'" % a for a in cmd]
+    for f in run.state["freeze"]["files"]:
+        p = run.root / f
+        if not f.endswith(".md") and p.is_file() and p.stat().st_size <= KEEP_LIMIT:
+            out.append(p.read_text(encoding="utf-8", errors="replace"))
+    return "\n".join(out)
+
+
+def _names_file(text, name):
+    return re.search(r"(?<![\w-])%s(?![\w-])" % re.escape(name.rpartition("/")[2]), text) is not None
+
+
+def _names_folder(text, name):
+    """Is the file's folder named as a place to look in: 'data', data/ or data/*.csv, and not data/other.json?"""
+    folder = name.rpartition("/")[0]
+    return bool(folder) and re.search(r"""['"/=]%s/?['"]|(?<![\w.-])%s/(?=[*{%%$'"\s]|$)""" % (
+        re.escape(folder.rpartition("/")[2]), re.escape(folder)), text) is not None
+
+
+def _unread(run):
+    """What makes it doubtful that the evaluation opens the held-out data, or None."""
+    cmd, held = run.state["freeze"].get("command"), run.state.get("sealed")
+    if not cmd or not held:
+        return None
+    if any(d["exit"] == 0 and d["cmd"] == cmd for d in run.state.get("dry", [])):
+        return ("nothing shows that the evaluation reads the held-out data: the same command also ran cleanly in the rehearsal, "
+                "with the sealed files out of reach")
+    text = _frozen_text(run, cmd)
+    if not any(_names_file(text, f) or _names_folder(text, f) for f in held):
+        return ("nothing shows that the evaluation reads the held-out data: neither the command nor a frozen file names %s"
+                % ", ".join(held))
+    return None
+
+
+def _other_code(run):
+    """Code and settings that no freeze covers and that changed or appeared since the freeze."""
+    fz = run.state["freeze"]
+    try:
+        kept = json.loads((run.root / STATE_DIR / "manifest_freeze.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        kept = []
+    if any("sha" not in m for m in kept) or fz.get("files_present") is None:
+        return []           # frozen by an older version, which kept no hashes
+    then = {m["file"]: m["sha"] for m in kept}
+    return [f for f, p in run_files(run.root) if p.suffix.lower() in CODE and f not in fz["files"]
+            and f not in run.state.get("sealed", {}) and sha256(p) != then.get(f)]
+
+
+def _few(names, most=10):
+    """The first names, and how many more there are."""
+    return names[:most] + (["and %d more" % (len(names) - most)] if len(names) > most else [])
 
 
 def _accept_amended(run):
@@ -655,11 +794,13 @@ def _accept_amended(run):
             command = eval_command(text)
     if problems:
         return problems
-    for f in files:
+    files += [f for f in fz["files"] if f != "card.md" and f not in files]
+    for f in with_imports(run.root, files) if amended else []:
         if f not in shas:
             shas[f] = sha256(run.root / f)
             fz["files"][f] = {"first_sha": shas[f]}
             _keep_frozen(run, f)
+            print("Frozen too from now on: %s" % f)
     for f, sha in shas.items():
         fz["files"][f].update(sha=sha, unlocked=False)
     fz.update(tests=tests, command=command)
@@ -762,6 +903,7 @@ def cmd_eval(args):
     if before and not args.reason:
         die("the sealed data was already opened by evaluation #%d. A rerun needs --reason '...' "
             "and is logged as a deviation." % before["n"])
+    unjudged = _never_judged(run, before)       # by the tests as they were for that evaluation
     bad = _accept_amended(run)
     if not bad:
         cmd = _eval_argv(run, given)
@@ -772,16 +914,23 @@ def cmd_eval(args):
 
     n, t0 = len(st.setdefault("evals", [])) + 1, time.time()
     entry = {"n": n, "status": "started", "started": now(), "time": now(), "cmd": cmd, "exit": None, "seconds": None,
-             "log": "%s/eval_%d.log" % (STATE_DIR, n), "frozen": {f: m["sha"] for f, m in st["freeze"]["files"].items()},
+             "log": "%s/eval_%d.txt" % (STATE_DIR, n), "frozen": {f: m["sha"] for f, m in st["freeze"]["files"].items()},
              "sealed": dict(st.get("sealed", {})), "outputs": {}, "manifest": None, "manifest_sha": None}
+    other = _other_code(run)
+    if other:
+        entry["other_code"] = _few(other, 50)
     if before:
         entry["reason"] = args.reason
-        run.deviation("evaluation rerun #%d: %s" % (n, args.reason), posthoc=True)
+        if unjudged:
+            before["unjudged"] = unjudged
+        run.deviation("evaluation rerun #%d: %s%s" % (n, args.reason, " (%s finished and was never judged for %s)" % (
+            _nth(before), ", ".join(unjudged)) if unjudged else ""), posthoc=True)
     lock = _evaluating(run)
     lock.path.mkdir(exist_ok=True)
     lock.take()
     st["evals"].append(entry)
     run.save()
+    count_evaluation(run, entry)
     run.log("eval_started", n=n, cmd=cmd)
     log, err = run.root / entry["log"], run.root / STATE_DIR / ("eval_%d.err" % n)
     files = _snapshot(run)
@@ -801,6 +950,10 @@ def cmd_eval(args):
     after = _snapshot(run)
     entry.update(status="finished", time=now(), exit=code, seconds=round(time.time() - t0, 1),
                  outputs={f: sha256(run.root / f) for f in after if after[f] != files.get(f)})
+    text = _frozen_text(run, cmd)
+    unnamed = sorted(f for f in entry["outputs"] if not _names_file(text, f))
+    if unnamed:
+        entry["unnamed"] = unnamed
     _write_manifest(run, entry)
     run.save()
     lock.drop()
@@ -808,7 +961,14 @@ def cmd_eval(args):
     run.log("eval", **{k: entry[k] for k in ("n", "cmd", "exit", "seconds", "log", "manifest_sha")})
     sys.stdout.write(log.read_text(encoding="utf-8", errors="replace")[-6000:])
     print("\nburhan: evaluation #%d finished with exit code %d (log: %s)" % (n, code, entry["log"]))
-    print("It wrote: %s" % (", ".join(sorted(entry["outputs"])[:10]) or "no file"))
+    print("Changed while it ran: %s" % (", ".join(_few(sorted(entry["outputs"]))) or "no file"))
+    if unnamed:
+        print("Named by no frozen file, nor by the command: %s. A number read from there is labelled so." % ", ".join(_few(unnamed)))
+    if other:
+        print("Not frozen, and changed or new since the freeze: %s. It is recorded, and the verifier will be told." % ", ".join(_few(other)))
+    if unjudged:
+        print("%s finished and was never judged for %s. That is on record: burhan failures writes it under 'What failed'."
+              % (_nth(before).capitalize(), ", ".join(unjudged)))
     if code:
         print("No verdict can rest on it. Fix the cause, then: burhan eval --reason '...'")
     sys.exit(code)
@@ -859,8 +1019,8 @@ def cmd_verdict(args):
             die(str(e))
         judged = "pass" if holds else "fail"
         if result and result != judged:
-            die("the rule on the frozen card gives %s for %s, not %s (%s)" % (judged.upper(), args.test, result, ", ".join(
-                "%s = %s" % (k, fmt(resolve(run, ledger, k))) for k in rule[1])))
+            die("the rule on the frozen card gives %s for %s, not %s (%s)" % (
+                judged.upper(), args.test, result, values(run, ledger, rule[1])))
         result = judged
     if not result:
         die("say how it came out: burhan verdict %s pass|fail" % args.test)
@@ -880,7 +1040,10 @@ def cmd_verdict(args):
     run.log("verdict", test=args.test, **{k: x for k, x in v[args.test].items() if k != "rests_on"},
             rests_on=digest(v[args.test]["rests_on"]))
     how = " by hand" if args.manual else " by its frozen rule" if rule else ""
-    print("%s: %s%s   (%s)" % (args.test, result.upper(), how, fz["tests"][args.test][:80]))
+    print("%s: %s%s   (%s)" % (args.test, result.upper(), how, fz["tests"][args.test]))
+    if ids:
+        print("  on: %s%s" % (values(run, ledger, ids), "" if rule else ". Does that meet the words above? No rule decided it, so "
+                              "the verifier is asked to compare them."))
     if args.manual:
         print("Judged by hand: the claim stays at 'claimed' until an independent verifier's report is recorded.")
     if result == "fail":
@@ -898,7 +1061,7 @@ def cmd_failures(args):
     if not m:
         die("claim.md has no section 'What failed'")
     kit = failure_lines(run)
-    old = [l for l in m.group(1).splitlines() if not re.match(r"^\s*([-*]\s+)?([SKMP]\d+: FAIL\. .*|nothing failed\.?|none\.?)\s*$", l, re.I)]
+    old = [l for l in m.group(1).splitlines() if not re.match(r"^\s*([-*]\s+)?([SKMP]\d+: FAIL\. .*|evaluation #\d+: finished and never judged \(.*\)|nothing failed\.?|none\.?)\s*$", l, re.I)]
     body = "\n\n".join(kit or ["Nothing failed."]) + "\n\n" + re.sub(r"\A\s+|\s+\Z", "", "\n".join(old))
     p.write_text(text[:m.start(1)] + body.rstrip() + "\n\n" + text[m.end(1):], encoding="utf-8")
     print("What failed: " + ("; ".join(kit) if kit else "nothing"))
@@ -916,7 +1079,9 @@ def cmd_check(args):
     status = claim_status(_claim_text(run))
     if args.unless_draft and (status == "draft" or not (run.root / "claim.md").is_file()):
         return
-    errors, warnings = run_checks(run, strict_numbers=args.strict_numbers)
+    errors, warnings = run_checks(run, strict_numbers=args.strict_numbers, without_data=args.without_data)
+    away = sealed.absent(run) if args.without_data else []
+    warnings += ["the sealed data %s is not here, so it was not checked (--without-data)" % f for f in away]
     for w in warnings:
         print("warn  " + w)
     for e in errors:
@@ -924,7 +1089,7 @@ def cmd_check(args):
     if errors:
         print("\n%d problem(s). The claim is not ready." % len(errors))
         sys.exit(1)
-    print("PASS  every machine check holds. Status on the claim: %s" % status)
+    print("PASS  every machine check holds%s. Status on the claim: %s" % (", but the held-out data was not checked" if away else "", status))
 
 
 def _request(run):
@@ -932,8 +1097,13 @@ def _request(run):
     st = run.state
     fz, verdicts, stale = st["freeze"], st.get("verdicts", {}), stale_verdicts(run)
     order = sorted(fz["tests"], key=lambda t: (verdicts.get(t, {}).get("result") != "fail", t))
-    L = ["# Verification request", "",
-         "You are an independent verifier. You did not build this work. Try hard to show it is wrong.",
+    ledger, evals = load_ledger(run), st.get("evals", [])
+    L = ["# Verification request", ""]
+    for t in order:
+        if t.startswith("K") and verdicts.get(t, {}).get("result") == "fail":
+            L += ["**The run's own kill test %s failed: %s** By its own plan the idea is wrong. Read the claim with that in mind."
+                  % (t, fz["tests"][t]), ""]
+    L += ["You are an independent verifier. You did not build this work. Try hard to show it is wrong.",
          "", "## Rules", "",
          "1. Work on a copy. Never modify the original folder.",
          "2. Recompute the key numbers with code you write yourself.",
@@ -945,6 +1115,8 @@ def _request(run):
          "8. Write the report as one file. It is saved in the run folder and its hash is recorded. If the claim, "
          "its numbers or the evaluation change after this request, your verification no longer counts for it.", "",
          "## Pre-registered tests and their verdicts (failed first)", ""]
+    L += ["- %s finished and was never judged for %s before the next one ran. Its output is in %s"
+          % (_nth(e), ", ".join(e["unjudged"]), e["log"]) for e in evals if e.get("unjudged")]
     for t in order:
         v = verdicts.get(t)
         notes = [] if not v else [w for w in (
@@ -953,6 +1125,10 @@ def _request(run):
             "Judged on: " + ", ".join(v["evidence"]) if v.get("evidence") else "",
             "STALE: %s changed after this verdict" % ", ".join(stale[t]) if t in stale else "") if w]
         L.append(" ".join(["- %s: %s. %s" % (t, v["result"].upper() if v else "NO VERDICT", fz["tests"][t])] + notes))
+    L += ["", "## Decided without a rule: compare the words with the numbers", ""]
+    L += ["- %s was given %s. Its words: %s. Its numbers: %s" % (t, verdicts[t]["result"].upper(), fz["tests"][t].rstrip("."),
+                                                               values(run, ledger, verdicts[t]["evidence"]))
+          for t in order if t in verdicts and verdicts[t].get("evidence") and not verdicts[t].get("by_rule")] or ["- none"]
     L += ["", "## Deviations logged", ""]
     L += ["- %s: %s" % (d["id"], d["text"]) for d in st.get("deviations", [])] or ["- none"]
     diff = changes_since_freeze(run)
@@ -964,6 +1140,11 @@ def _request(run):
     L += ["", "## Assumptions marked as measured, and what the measurement covered", ""]
     L += ["- %s: %s Covered: %s. Evidence: %s" % (a["id"], a["text"], a.get("covers", "NOT STATED"), a.get("evidence", ""))
           for a in st.get("assumptions", []) if a["status"] == "measured"] or ["- none"]
+    L += ["", "## Assumptions marked as sourced or dropped, and the evidence that was given", ""]
+    L += ["- %s (%s): %s. Evidence: %s" % (a["id"], a["status"], a["text"].rstrip("."), a.get("evidence", ""))
+          for a in st.get("assumptions", []) if a["status"] in ("sourced", "dropped")] or ["- none"]
+    L += ["", "## Earlier verifications of this run", ""]
+    L += ["- %s" % said for said in verification_lines(run)] or ["- none"]
     L += ["", "## Timeline", "", "- card frozen: %s" % fz["time"]]
     L += ["- %s existed for %d s before it was sealed" % (f, t["seconds_unsealed"])
           for f, t in st.get("seal_times", {}).items()]
@@ -971,7 +1152,6 @@ def _request(run):
         L.append("- %d files existed at the freeze; they are listed with their times in %s/manifest_freeze.json. "
                  "Check which models and results were made before the tests were fixed." % (fz["files_present"], STATE_DIR))
     L += ["", "## Claimed numbers", "", "| Id | Value | Source |", "| --- | --- | --- |"]
-    ledger = load_ledger(run)
     for key in ledger:
         try:
             val = fmt(resolve(run, ledger, key))
@@ -981,14 +1161,18 @@ def _request(run):
     L += ["", "## Frozen files (sha256)", ""]
     L += ["- %s  %s" % (f, (m["sha"] or "missing")[:16]) for f, m in fz["files"].items()]
     L += ["", "## Evaluation runs", ""]
-    for e in st.get("evals", []):
+    for e in evals:
         end = "exit %s" % e["exit"] if e.get("status", "finished") == "finished" else e["status"].upper()
         L.append("- #%d: `%s` %s%s" % (e["n"], " ".join(e["cmd"]), end, "" if not e.get("manifest") else
-                                       ". Wrote: %s. Manifest: %s" % (", ".join(sorted(e["outputs"])) or "nothing", e["manifest"])))
-    L += [] if st.get("evals") else ["- none"]
-    if _ran_without_sealed(run):
-        L.append("- the same command also ran cleanly in the rehearsal, with the sealed files out of reach. "
-                 "Check that the evaluation really read the held-out data.")
+                                       ". Changed while it ran: %s. Manifest: %s" % (", ".join(sorted(e["outputs"])) or "nothing", e["manifest"])))
+        if e.get("unnamed"):
+            L.append("  - named by no frozen file, nor by the command: %s. Find out what wrote it." % ", ".join(_few(e["unnamed"])))
+        if e.get("other_code"):
+            L.append("  - not frozen, and changed or new since the freeze: %s. Find out whether the evaluation uses it."
+                     % ", ".join(e["other_code"]))
+    L += [] if evals else ["- none"]
+    if _unread(run):
+        L.append("- %s. Check that the evaluation really read it." % _unread(run))
     L += ["", "The claim itself is in claim.md. Read it after you have formed your own view of the numbers.", ""]
     return "\n".join(L)
 
@@ -1080,6 +1264,8 @@ def register(sub):
     p = sub.add_parser("check", help="run every machine check on the run and its claim")
     p.add_argument("--strict-numbers", action="store_true", help="flag every typed number in a run older than schema 2")
     p.add_argument("--unless-draft", action="store_true", help="say nothing while the claim is a draft (for git hooks)")
+    p.add_argument("--without-data", action="store_true",
+                   help="for a checkout without the held-out data, as in CI: a sealed file that is missing is a warning")
     p.set_defaults(fn=cmd_check)
 
     p = sub.add_parser("verify", help="pack a request for an independent verifier, or record the result")

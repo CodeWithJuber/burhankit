@@ -440,6 +440,28 @@ class Command(RunCase):
         self.assertFalse((self.dir / "heldout.json").exists())      # the name stays free for the sealed file
         self.assertNotIn("stats_outputs", self.state)
 
+    def test_out_outside_a_run_replaces_only_its_own_files(self):
+        notes = {"notes.md": "Two years of notes.", "data.json": '{"a": [1, 2]}', "list.json": "[1]", "empty.json": "",
+                 "other.json": '{"provenance": {"tool": "burhan 0.2.0", "command": "eval"}}',
+                 "deep.json": "[" * 100_000}
+        for name, text in notes.items():
+            (self.dir / name).write_text(text)
+            r = self.stats("holm", "--p", "0.01", "--out", name, ok=False)
+            self.assertIn("%s exists and was not written by burhan stats" % name, r.stderr)
+            self.assertNotIn("Traceback", r.stderr)
+            self.assertEqual((self.dir / name).read_text(), text)
+        (self.dir / "folder").mkdir()
+        self.assertIn("exists", self.stats("holm", "--p", "0.01", "--out", "folder", ok=False).stderr)
+        self.stats("holm", "--p", "0.01", "--out", "holm.json")
+        self.stats("holm", "--p", "0.02", "--out", "holm.json")
+        self.assertEqual(json.loads((self.dir / "holm.json").read_text())["p"], [0.02])
+        (self.dir / "run").mkdir()
+        self.b("init", "run", "--lens", "none", ok=True)            # the same beside a run and inside one
+        self.b("stats", "holm", "--p", "0.01", "--out", "notes.md", "--dir", "run", ok=False)
+        self.b("stats", "holm", "--p", "0.01", "--out", "run/h.json", "--dir", "run", ok=True)
+        (self.dir / "run" / "h.json").write_text("My notes.")
+        self.b("stats", "holm", "--p", "0.01", "--out", "run/h.json", "--dir", "run", ok=False)
+
     def test_out_beside_a_run_is_written_but_not_recorded(self):
         (self.dir / "run").mkdir()
         self.b("init", "run", "--lens", "none", ok=True)

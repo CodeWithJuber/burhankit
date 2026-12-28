@@ -2,6 +2,80 @@
 
 ## Unreleased
 
+## 0.2.1
+
+It closes the gaps that a separate review found in 0.2.0.
+
+### Breaking
+
+- Only a verifier's `confirmed` lifts a claim above `claimed`. After `partly` or `refuted`, its text has to change and be
+  verified again. Another verifier's answer on the same text does not undo it.
+- In a full or light run every status above `claimed` needs gate G3. It now comes before
+  `burhan promote machine_checked`. A run that was raised without it fails its check until `burhan gate g3` passes.
+- `burhan freeze` also freezes the Python files in the run folder that a frozen file imports. A rehearsal from before this
+  version has to be run again when there are any.
+- New runs have `"schema": 3`. What the next four points refuse is at most a warning in a run that an earlier version
+  started. Such a run keeps its verdicts and its rendered claim.
+- `claim.md` holds only the sections of its template. Text above the first one, directly under Layers or in another section is
+  refused. The status line, comments and images may stand above the first section.
+- An arXiv number or a DOI in the claim must be in the source log, like a link.
+- A ledger entry from a file holds a number or true/false. `null`, text, lists and objects are refused. Give the path of one
+  value, `results.json#seeds.2`. Such an entry can no longer be added to an older run either, unless it is from before 0.2.
+- A number typed into an expression, other than 0, 1, 2, 100 and an exponent, is named beside the result. Such an entry, or
+  one that uses a constant, cannot pass a test on its own unless the card names that number.
+- `burhan stats --out FILE` replaces a file only when `burhan stats` wrote it, outside a run too.
+- `burhan gate g1 --verdict new` needs `--reason` when a row of `novelty.md` says "known".
+
+### Evidence
+
+- An evaluation that finished and was run again before every test was judged on it is named in the deviation, under "What
+  failed" and in the verification request.
+- `burhan verdict` prints the numbers beside the test's words. For a test without a rule, `burhan check` warns and the
+  request asks the verifier to compare them.
+- `burhan eval` records code and settings files that are not frozen and changed since the freeze. It says "changed while it
+  ran" instead of "wrote", and marks files that nothing frozen names.
+- `burhan freeze`, `burhan check` and the request say when nothing shows that the evaluation reads the sealed data.
+- Evaluations are counted in the vault too. When an older run state is put back, for example by `git stash`, every command stops
+  and names what is missing.
+- `burhan check` warns about a kill test that failed, and the request opens with it. The request also lists assumptions
+  resolved as sourced or dropped, and earlier verifications.
+- New logs of evaluations and rehearsals end in `.txt`, because `*.log` is often kept out of git. Old ones keep working.
+- More typed numbers are found: `x10 faster`, `x2`, `gain-25`, `ACC93.4`, `error1.5`, a lone `[95]`, a count in the title, and
+  lines that begin with "Status". Citation years pass: `Smith et al., 2023`, `(Lee, 2024)`, `[Smith 2023]`. `docs/cli.md`
+  says what is still missed.
+- `burhan check` warns about numbers under Claim and Measured that the evaluation did not simply measure.
+- The path to a number in a JSON file may name a key with a dot in it: `results.json#models.llama3.2:3b.right`.
+- The words beside a number stand next to it when the sentence has other text in backticks too. They could land inside the next
+  pair of backticks. A claim where that happened needs `burhan render` once more.
+
+### Sealed data
+
+- `burhan check --without-data` is for a checkout without the held-out data, as in CI. A sealed file that is missing is a
+  warning, and the output says that the data was not checked. A changed file is still an error.
+- Two sealed files with the same content no longer stop the evaluation.
+- A frozen file may have a space in its name. Write it in backticks on the card.
+- A file name that is not UTF-8 is refused with a message before anything is sealed.
+- When a copy of the run lost the permissions of the vault, the check names the command that closes it. On a drive that
+  ignores permissions sealing works, and it says that they protect nothing there.
+- `burhan seal` says to keep a copy of the data outside the folder.
+
+### The hook for shell commands
+
+- It refuses clean-ups that would delete the only copy of the sealed data or a record that git does not hold: `git clean -x`
+  and `-X`, `git stash -u` and `-a`, `find ... -delete`, `find ... | xargs rm`. The message names a way to leave the run out.
+- It looks at the path, not at the file name alone. With `data/test/labels.csv` sealed, `cat data/train/labels.csv` runs.
+- A name in a commit message, in the text of `echo`, in a here-document that goes into a file, in a `grep` pattern or in the
+  text given to `burhan` is no longer a read. When something on the line could run that text, it still counts.
+- It now sees more ways into the vault: `echo "zcat ..." | sh`, `$(...)` inside quotes, a here-document given to `python3`.
+- Reading a long script takes a seventh of the time. One of 6,000 lines came close to the hook's limit of 20 seconds, and
+  a hook that runs out of time lets the command through.
+
+### Getting started
+
+- The quick start in the README is one whole run that works as it stands. A test runs it.
+- `burhan status` names the lens line that the next gate needs. The message for a stuck point shows `--at` and no longer
+  offers `--skip`.
+
 ## 0.2.0
 
 It closes the holes that an outside review found, so a claim cannot outlive its
