@@ -20,13 +20,15 @@ from .core import (STATE_DIR, STATUS_LADDER, TYPES, FolderLock, _frozen_shas, _m
                    card_test_lines, card_tests, claim_body, claim_status, die, digest, eval_command,
                    frozen_list, frozen_script, get_run, inside, log_problems, now, run_files, sections,
                    sha256, strip_comments)
-from .ledger import PH_RE, claim_checks, fmt, load_ledger, rendered_problem, resolve, support_problem
+from .ledger import (PH_RE, claim_checks, fmt, load_ledger, outside_sections, rendered_problem, resolve, support_problem,
+                     unlogged_ids)
 from .lens import lens_errors
 
 CARD_REQUIRED = ["Question", "In plain words", "Gap measure", "Strongest baseline", "Hypothesis",
                  "Tests", "Data and seeds", "Frozen files", "Evaluation command", "Given, not learned"]
 CLAIM_REQUIRED = ["What failed", "Claim", "Scope", "Established", "Measured", "Inference",
                   "Conjecture", "Open", "Given, not learned"]
+CLAIM_SECTIONS = CLAIM_REQUIRED + ["Layers", "Deviations and reruns", "What a stronger claim would need"]
 # the kit's own documents: they change during a run and are nobody's verification report
 KIT_FILES = {"card.md", "claim.md", "claim.rendered.md", "novelty.md", "evidence.json", "lens.md",
              "verification_request.md", "AGENTS.md", "AGENTS.burhan.md"}
@@ -447,9 +449,13 @@ def run_checks(run, strict_numbers=False, status=None):
             E.append("deviation %s is not reported in claim.md: %s" % (d["id"], d["text"][:70]))
 
     nov = root / "novelty.md"
-    opened = set(st.get("sources", [])) | _urls(nov.read_text(encoding="utf-8") if nov.is_file() else "")
+    searched = nov.read_text(encoding="utf-8") if nov.is_file() else ""
+    opened = set(st.get("sources", [])) | _urls(searched)
     for u in sorted(_urls(own_words) - opened - {s.rstrip(".,;:!?*_") for s in opened}):
         E.append("source cited but never logged as opened: %s (burhan source add URL)" % u)
+    (E if st.get("schema", 1) >= 3 else W).extend(outside_sections(text, CLAIM_SECTIONS) + [
+        "source cited but never logged as opened: %s (burhan source add %s)" % (x, x)
+        for x in unlogged_ids(own_words, "\n".join([*st.get("sources", []), searched]))])
 
     if typed and idx > max([STATUS_LADDER.index(p["level"]) for p in st.get("promotions", [])], default=0):
         N.append("status %s was typed by hand: burhan promote %s checks its proof and records it" % (status, status))

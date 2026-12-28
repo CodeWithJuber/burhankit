@@ -735,9 +735,9 @@ class CommandLine(Base):
         (self.dir / ".burhan" / "state.json").write_text("{")
         self.fails("status", says="cannot be read")
 
-    def test_init_starts_schema_2_and_says_the_lens_is_on(self):
+    def test_init_starts_schema_3_and_says_the_lens_is_on(self):
         out = self.b("init", ok=True).stdout
-        self.assertEqual(self.state["schema"], 2)
+        self.assertEqual(self.state["schema"], 3)
         self.assertEqual(len([l for l in out.splitlines() if "Quranic lens is on" in l and "--lens none" in l]), 1)
         shutil.rmtree(self.dir / ".burhan")
         self.assertNotIn("lens", self.b("init", "--lens", "none", ok=True).stdout)

@@ -10,13 +10,14 @@ import re
 import statistics
 from pathlib import Path
 
-from .core import die, get_run, patiently, sha256, strip_comments
+from .core import _status_lines, die, get_run, patiently, sections, sha256, strip_comments
 
 PH_RE = re.compile(r"\{\{\s*([A-Za-z]\w*)\s*(?::([^}]+))?\}\}")
 ID_RE = re.compile(r"[A-Za-z]\w*")
 SPEC_RE = re.compile(r"[<>^=]?[-+ ]?0?\d{0,2}[,_]?(?:\.\d{1,2})?[eEfFgGdn%s]?")
 # limits on one expression: far above any real one, far below what would hang the tool
 MAX_CHARS, MAX_DEPTH, MAX_BITS, MAX_ITEMS, MAX_DIGITS = 500, 100, 4096, 100_000, 100
+PLAIN = {0, 1, 2, 100}      # typed into an expression, these scale or compare; they are no result
 
 
 def _number(v):
@@ -73,6 +74,35 @@ def _names(expr):
     return sorted({n.id for n in ast.walk(tree) if isinstance(n, ast.Name) and id(n) not in called})
 
 
+def typed_in(expr):
+    """The numbers typed into an expression, as text. 0, 1, 2, 100 and an exponent only scale or compare; any other
+    number may be a result that nobody measured. A piece that reads no entry counts as the one number it makes."""
+    out = []
+
+    def reads(n):
+        called = {id(x.func) for x in ast.walk(n) if isinstance(x, ast.Call)}
+        return any(isinstance(x, ast.Name) and id(x) not in called for x in ast.walk(n))
+
+    def walk(n):
+        if isinstance(n, (ast.List, ast.Tuple)):
+            parts = n.elts
+        elif not reads(n):
+            text = ast.unparse(n)
+            if abs(safe_eval(text, None)) not in PLAIN:
+                out.append(text)
+            return
+        elif isinstance(n, ast.BinOp):
+            parts = [n.left] if isinstance(n.op, ast.Pow) and not reads(n.right) else [n.left, n.right]
+        elif isinstance(n, ast.Call):
+            parts = n.args[:1] if n.func.id == "round" else n.args
+        else:       # the index of a list is not a number of the result
+            parts = [n.operand] if isinstance(n, ast.UnaryOp) else [n.value] if isinstance(n, ast.Subscript) else []
+        for x in parts:
+            walk(x)
+    walk(_parse(expr).body)
+    return list(dict.fromkeys(out))
+
+
 def safe_eval(expr, lookup):
     """Arithmetic over ledger ids. No attribute access, no imports, no names beyond the ledger, no text,
     and nothing that takes long: sizes and nesting are limited before a value is computed."""
@@ -123,12 +153,26 @@ def _finite(v):
     return not isinstance(v, float) or math.isfinite(v)
 
 
-def _complain(run, soft, msg):
+def _schema(run):
+    """Which rules a run was started under. Rules that came with schema 3 warn in an older run and refuse in a new one."""
+    return run.state.get("schema", 1)
+
+
+def _complain(run, soft, msg, since=2):
     """Refuse in a new run. In an old one, note it and go on as before."""
-    if not run.legacy:
+    if _schema(run) >= since:
         raise ValueError(msg)
     if soft is not None:
         soft.append(msg)
+
+
+def _not_a_number(key, value):
+    """Why a value from a file is no evidence, or None. Only a number or true/false is."""
+    if isinstance(value, (bool, int, float)):
+        return None
+    kind = {type(None): "null", str: "text", list: "a list"}.get(type(value), "an object")
+    return ("%s is %s, not a number or true/false. Give the path of one value, such as results.json#seeds.0, or let the "
+            "evaluation write the number you need" % (key, kind))
 
 
 def _open_source(run, key, source, soft=None):
@@ -227,12 +271,15 @@ def resolve(run, ledger, key, stack=(), soft=None, _known=None):
         raise ValueError("%s needs one of: source, expr, const" % key)
     if not _finite(value):
         _complain(run, soft, "%s is not a finite number (%s)" % (key, value))
+    if "source" in e and _not_a_number(key, value):
+        _complain(run, soft, _not_a_number(key, value), since=3)
     known[key] = value
     return value
 
 
 def rests_on(run, ledger, key, seen=None):
-    """What an entry is made from, as {kind: ids}. Kinds: measured, earlier, exploratory, typed, constant."""
+    """What an entry is made from, as {kind: ids}. Kinds: measured, earlier, exploratory, typed, constant, and
+    number, which holds the numbers typed into an expression."""
     seen = {} if seen is None else seen
     if key in seen:
         return {}
@@ -248,6 +295,9 @@ def rests_on(run, ledger, key, seen=None):
     for name in names:
         for kind, ids in rests_on(run, ledger, name, seen).items():
             out.setdefault(kind, []).extend(ids)
+    typed = typed_in(e["expr"]) if _schema(run) >= 3 else []
+    if typed:
+        out.setdefault("number", []).extend(typed)
     return out
 
 
@@ -256,13 +306,29 @@ def label(run, ledger, key):
     if run.legacy:
         return ""
     on = rests_on(run, ledger, key)
-    if set(on) == {"constant"}:
+    if set(on) <= {"constant", "number"}:
         return "constant"
     words = [w for kind, w in (("exploratory", "exploratory"), ("typed", "from typed numbers"),
                                ("earlier", "from an earlier evaluation")) if kind in on]
     if "constant" in on:
         words.append("uses constant " + ", ".join(on["constant"]))
+    if "number" in on:
+        typed = list(dict.fromkeys(on["number"]))
+        words.append("uses the typed number%s %s" % ("s" * (len(typed) > 1), ", ".join(typed)))
     return "; ".join(words)
+
+
+def _not_on_card(run, ledger, on):
+    """The chosen numbers an entry uses that the problem card does not name, as text."""
+    card = run.root / "card.md"
+    text = strip_comments(card.read_text(encoding="utf-8")) if card.is_file() else ""
+    named = {float(x.replace(",", "")) for x in re.findall(r"\d+(?:,\d{3})*(?:\.\d+)?(?:[eE][-+]?\d+)?|\.\d+", text)}
+
+    def unnamed(value):
+        return any(map(unnamed, value)) if isinstance(value, list) else abs(value) not in PLAIN | named
+    out = [x for x in on.get("number", []) if unnamed(safe_eval(x, None))]
+    out += [x for x in on.get("constant", []) if unnamed(resolve(run, ledger, x))]
+    return list(dict.fromkeys(out))
 
 
 def support_problem(run, ledger, key):
@@ -270,6 +336,7 @@ def support_problem(run, ledger, key):
     try:
         resolve(run, ledger, key)
         on = rests_on(run, ledger, key)
+        chosen = _not_on_card(run, ledger, on) if _schema(run) >= 3 else []
     except ValueError as e:
         return str(e)
     if "exploratory" in on:
@@ -280,6 +347,9 @@ def support_problem(run, ledger, key):
         return "%s is from an earlier evaluation: the latest one did not write %s" % (key, ", ".join(on["earlier"]))
     if "measured" not in on:
         return "%s is a constant, not a measurement" % key
+    if chosen:
+        return ("%s uses %s, which nobody measured and the card does not name. Let the evaluation write that number, or name it "
+                "on the card" % (key, ", ".join(chosen)))
     return None
 
 
@@ -299,17 +369,52 @@ _UNIT = (r"(?:\s?(?:%|\u066a|\u2030)|\s(?:percent|[mun\u00b5]?s|min|h|[KMGT]i?B|
          r"|[^\W\d_]\w*(?:/[^\W\d]\w*)?)?")
 _QTY = r"(?:(?<![\w)\]])[-+\u2212\u00b1])?" + _N + _UNIT
 QUANTITY_RE = re.compile(r"(?<![\w.])%s(?:(?:\s?[-\u2013\u2014/\u00d7\u00b1]\s?|\s(?:to|of|out of)\s)%s)*" % (_QTY, _QTY))
+ARXIV = r"\barxiv(?:\.org/(?:abs|pdf|html)/|:\s?)(\d{4}\.\d{4,5}|[a-z][a-z.-]*/\d{7})(?:v\d+)?"
+DOI = r"\b10\.\d{4,9}/[^\s\"<>|\[\]]+"
+
+
+def _patterns(*found):
+    return [re.compile(p, re.M) for p in found]
+
+
 # written the same way in every report, and never a result
-_LAYOUT = [re.compile(p, re.M) for p in (
-    r"^\W*Status\W.*$", r"(?<=\])\([^)\n]*\)", r"https?://\S+", r"(?i)\b(?:arxiv|doi):\s?\S+",
+_LAYOUT = _patterns(
+    r"(?<=\])\([^)\n]*\)", r"https?://\S+",
     r"\b\d{4}-\d\d-\d\d(?:[T ]\d\d:\d\d(?::\d\d(?:\.\d+)?)?(?:Z|[-+]\d\d:?\d\d)?)?\b",
-    r"(?<![^\W_])_+|_+(?![^\W_])|\.{2,}", r"\[\^?\d{1,3}\]", r"#\d+\b", r"\b(?:[^\W\d_a-z][\w'-]*|al)\.?,? \(?(?:19|20)\d\d[a-z]?(?=\))",
-    r"(?i)\b(?:fig(?:ure)?s?|tables?|sec(?:tion)?s?|eq(?:uation)?s?|appendix|theorem|lemma)\.? \d+(?:\.\d+)*[a-z]?\b")]
+    r"(?<![^\W_])_+|_+(?![^\W_])|\.{2,}", r"\[\^\d{1,3}\]", r"#\d+\b", r"\b(?:[^\W\d_a-z][\w'-]*|al)\.?,? \(?(?:19|20)\d\d[a-z]?(?=\))",
+    r"(?i)\b(?:fig(?:ure)?s?|tables?|sec(?:tion)?s?|eq(?:uation)?s?|appendix|theorem|lemma)\.? \d+(?:\.\d+)*[a-z]?\b",
+    r"-[A-Z]/(?:8|14|16|32)\b")        # ViT-B/16
+_IDS = _patterns("(?i)" + ARXIV, r"(?i)(?:\bdoi:\s?)?" + DOI)
+_IN_SCHEMA_2 = _patterns(r"^\W*Status\W.*$", r"(?i)\b(?:arxiv|doi):\s?\S+", r"\[\d{1,3}\]")
+
+# A year that dates a source: after "et al.", or after a name when a bracket, a comma or a verb shows that it is a
+# citation. "Llama 2000 prompts" and "Of 2000, most" hold a count. The first group stays.
+_YEAR = r"(?:1[5-9]|20)\d\d[a-z]?"
+_NAME = (r"\b(?!(?:In|Of|On|At|By|For|From|With|Over|After|Before|Since|Until|All|The|These|About|Around|Nearly|Only|Some|Total|Overall"
+         r"|Than|Under|To|And|Or|But|If|When|While|As|Then|We|It)\b)[^\W\d_a-z][^\W\d_]+(?:['\u2019-][^\W\d_]+)*[*_]*")
+_CITED = _patterns(
+    r"(\bet al\b\.?[*_]*,? [(\[]?)%s(?:, %s)*(?![\w%%]|[.,]\d)" % (_YEAR, _YEAR),
+    r"(%s,? [(\[]?)%s(?=[)\]]|;[^()\[\]\n]*[)\]]| (?:show(?:s|ed)?|finds?|found|report(?:s|ed)?|suggest(?:s|ed)?"
+    r"|(?:propos|introduc|argu|us|describ|prov|observ|defin|demonstrat)(?:e|es|ed)|gives?|gave|is|was|has|had|did)\b)" % (_NAME, _YEAR),
+    r"(%s(?:, | [(\[]))%s(?=,\s[^\W\d]|\.(?!\S))" % (_NAME, _YEAR),
+    r"(\b(?:and|&) %s )%s(?=\.(?!\S))" % (_NAME, _YEAR))
+
+# Words for a result. A number written against one is that result (ACC93.4, gain-25). With a single digit, or a whole
+# number after "_", it is more often a name (loss1, acc_95).
+_RESULT = re.compile(
+    r"(?i)(?:^|[^a-z])(?:acc(?:uracy)?|err(?:or)?|loss|score|au(?:ro|pr)?c|r?mse|mape|mae|bleu|rouge|[wc]er|perplexity|precision|recall"
+    r"|f1(?=[-_])|gain|speed-?up|latency|runtime|throughput|improvement|increase|decrease|reduction|drop|delta|diff(?:erence)?|ratio"
+    r"|rate|mean|median|average|avg|cost|time|approx)(?:-?(?=\d\d|\d*\.\d)|_(?=\d*\.\d))")
+_TIMES = re.compile(r"(?i)x\d+(?:\.\d+)?(?:-x?\d+(?:\.\d+)?)*")        # x10, x2-x4
+_X_NAMES = re.compile(r"(?i)x(?:86(?:-\d+)?|64|32|264|265|509)")
+_COMPARED = re.compile(r"\s(?:times\s)?(?:fast|slow|bett|wors|larg|small|high|low|more|less|few|cheap|long|short|quick|speed|improve|gain"
+                       r"|increas|decreas|reduc)")
 
 
-def _drop_name(m):
-    """Blank a word when it is a name that holds digits (S1, v2.3, fold_3.json, ResNet-50), not a quantity."""
-    word, after = m.group(0).rstrip("./-"), m.string[m.end():m.end() + 2]
+def _drop_name(m, newer, features):
+    """Blank a word when it is a name that holds digits (S1, v2.3, fold_3.json, ResNet-50), not a quantity.
+    `features`: the text has an x0 or an x1, so x2 is a name too."""
+    word, after = m.group(0).rstrip("./-"), m.string[m.end():m.end() + 20]
     tail = m.group(0)[len(word):]
     if re.search(r"\.[a-z]\w{0,9}$", word) and re.search(r"[^\W\d]", word.rsplit(".", 1)[0]) \
             or re.fullmatch(r"\d+(?:\.\d+){2,}(?:[-+]\w+)*", word):
@@ -318,21 +423,32 @@ def _drop_name(m):
     def part(p):
         first = p.lstrip("_.-")[:1]
         if first and not first.isdigit() and re.search(r"\d", p):
-            quantity = after.lstrip().startswith("%") and p == word or re.fullmatch(r"x\d+\.\d+", p)
-            return GONE + re.search(r"\d.*", p).group(0) if quantity else GONE
+            if after.lstrip().startswith("%") and p == word or re.fullmatch(r"x\d+\.\d+", p):
+                return GONE + re.search(r"\d.*", p).group(0)
+            if newer and _TIMES.fullmatch(p) and not _X_NAMES.fullmatch(p) \
+                    and (_COMPARED.match(after) or p[0] == "x" and not features):
+                return re.sub(r"(?i)x", GONE, p)
+            result = newer and _RESULT.search(p)
+            return GONE + p[result.end():] if result else GONE
         code = re.fullmatch(r"\d+(?:st|nd|rd|th)|\d-?D|\d+_\w*[^\W\d]\w*", p) or (
             re.fullmatch(r"(?=.*[a-f])(?=.*\d)[0-9a-f]{7,64}", p) and not re.fullmatch(r"\d+e\d+", p))
         return GONE if code else p
     return "/".join(map(part, word.split("/"))) + tail
 
 
-def _without_numbering(text):
-    """Drop list numbers and heading numbers. A heading may also hold a plain count, as in 'Claim 2'."""
+def _without_numbering(text, newer):
+    """Drop list numbers and heading numbers. A heading may also number what it names, as in 'Claim 2'."""
     out, open_ = [], True       # open_: a numbered line here starts or continues a list
     for line in text.splitlines():
         if re.match(r"#{1,6}\s", line):
-            line = re.sub(r"^(#+\s+)\d+(?:\.\d+)*[.)]?(?=\s)", r"\1", line)
-            line = re.sub(r"(?<![\w.,])\d+(?![\w%]|[.,]\d|\s%)", GONE, line)
+            if newer:
+                line = re.sub(r"^(#+\s+)\d+(?:\.\d+)*(?:[.)](?=\s)|(?=\s+[^\W\d_a-z]))", r"\1", line)
+                line = re.sub(r"(?i)\b(?:claim|run|part|step|study|experiment|trial|phase|stage|round|case|test|question|hypothesis|problem"
+                              r"|version|draft|attempt) \d{1,3}(?![\w%]|[.,]\d|\s%)", GONE, line)
+                line = re.sub(r"(?<=[^\W\d] )1?\d(?=\s*(?:[:.)(\u2013\u2014]|- |$))(?!\.\d)", GONE, line)
+            else:
+                line = re.sub(r"^(#+\s+)\d+(?:\.\d+)*[.)]?(?=\s)", r"\1", line)
+                line = re.sub(r"(?<![\w.,])\d+(?![\w%]|[.,]\d|\s%)", GONE, line)
             open_ = True
         elif re.match(r"\s*(?:>\s*)*(?:[-*+]\s|\d{1,9}[.)]\s+\S)", line) and (open_ or re.match(r"\s*(?:[-*+]|1[.)])", line)):
             line = re.sub(r"^((?:\s*[>*+-])*\s*)\d{1,9}[.)](?=\s)", r"\1", line)
@@ -345,16 +461,30 @@ def _without_numbering(text):
     return "\n".join(out)
 
 
-def typed_numbers(text, strict=False):
+def _without_references(text):
+    """Drop [3] when it points at a source: the text defines [3]: or holds [1] and [2] too. A lone [95] is a number."""
+    seen = set(re.findall(r"\[(\d{1,3})\]", text))
+    defined = set(re.findall(r"^ {0,3}\[(\d{1,3})\]:\s*\S", text, re.M))
+    return re.sub(r"\[(\d{1,3})\]", lambda m: GONE if m.group(1) in defined or seen.issuperset(
+        map(str, range(1, int(m.group(1)) + 1))) else m.group(0), text)
+
+
+def typed_numbers(text, strict=False, schema=3):
     """Numbers typed by hand. Strict finds every one: counts, units, ranges, code spans. Otherwise only
     decimals and percentages in plain text, which is what runs from before schema 2 are held to.
     Numbers written as words are not looked for: "one", "two" and "half" are mostly ordinary prose."""
     t = strip_comments(text)
     if strict:
-        t = PH_RE.sub(GONE, _without_numbering(t))
-        for pat in _LAYOUT:
+        newer = schema >= 3
+        t = PH_RE.sub(GONE, _without_numbering(t, newer))
+        if newer:
+            t = _without_references(t)
+        for pat in _CITED:
+            t = pat.sub(r"\1" + GONE, t)
+        for pat in (_IDS if newer else _IN_SCHEMA_2) + _LAYOUT:
             t = pat.sub(GONE, t)
-        found = QUANTITY_RE.findall(re.sub(r"[\w./-]+", _drop_name, t))
+        features = re.search(r"\bx[01]\b", t)
+        found = QUANTITY_RE.findall(re.sub(r"[\w./-]+", lambda m: _drop_name(m, newer, features), t))
         return list(dict.fromkeys(x.strip() for x in found))
     t = re.sub(r"```.*?```", "", t, flags=re.S)
     t = re.sub(r"`[^`]*`", "", t)
@@ -390,16 +520,17 @@ def claim_checks(run, text, strict_numbers=False):
     strict = strict_numbers or not run.legacy
     if strict:
         e, c = _free(ledger, "E"), _free(ledger, "C")
+        refused = typed_numbers(text, True, _schema(run))
         E += ["typed number '%s' in claim.md. If it is a result: burhan evidence add %s --source FILE.json#key, and "
               "write {{%s}}. If it was chosen (a seed count, a size, a limit): burhan evidence add %s --const N, and "
-              "write {{%s}}" % (num, e, e, c, c) for num in typed_numbers(text, True)]
+              "write {{%s}}" % (num, e, e, c, c) for num in refused]
     else:
-        old = typed_numbers(text)
+        refused = typed_numbers(text)
         E += ["typed number '%s' in claim.md: a measured number must come from the ledger as a "
-              "{{E..}} placeholder (put design constants in backticks)" % num for num in old]
-        more = [n for n in typed_numbers(text, True) if n not in old]
-        if more:
-            W.append("a new run would also refuse these typed numbers: " + ", ".join(more))
+              "{{E..}} placeholder (put design constants in backticks)" % num for num in refused]
+    more = [n for n in typed_numbers(text, True) if n not in refused]
+    if more:
+        W.append("a new run would also refuse these typed numbers: " + ", ".join(more))
     (W if run.legacy else E).extend(
         "'%s' in claim.md is not a placeholder the tool can fill: write {{E1}} or {{E1:.2f}}" % x for x in leftovers(text))
     for key, spec in sorted(set(PH_RE.findall(strip_comments(text)))):
@@ -407,7 +538,83 @@ def claim_checks(run, text, strict_numbers=False):
             fmt(resolve(run, ledger, key, soft=soft), spec or None)
         except Exception as e:  # report every unresolved number, whatever the cause
             E.append("placeholder {{%s}} does not resolve: %s" % (key, e))
-    return E, W + list(dict.fromkeys(soft))
+    return E, W + list(dict.fromkeys(soft)) + _not_measured(run, ledger, text)
+
+
+def _not_measured(run, ledger, text):
+    """One line for Claim and one for Measured that name the numbers there which this evaluation did not measure."""
+    out, secs = [], sections(strip_comments(text))
+    for name in ("Claim", "Measured"):
+        said = []
+        for key in dict.fromkeys(k for k, _ in PH_RE.findall(secs.get(name, ""))):
+            try:
+                words = label(run, ledger, key)
+            except (ValueError, KeyError, TypeError):       # it does not resolve, and claim_checks says so
+                continue
+            if words:
+                said.append("%s (%s)" % (key, words))
+        if said:
+            out.append("under %s, not simply measured: %s. burhan render writes these words beside each number"
+                       % (name, ", ".join(said)))
+    return out
+
+
+def _headings(lines, status):
+    """{line number: heading} for every heading a reader would see: with #, underlined, or as an HTML tag."""
+    out, in_code = {}, False
+    for n, line in enumerate(lines):
+        if line.strip().startswith("```"):
+            in_code = not in_code
+        elif not in_code:
+            m = re.match(r" {0,3}#{1,6}\s+(.*?)[\s#]*$", line) or re.search(r"<h[1-6]\b[^>]*>(.*?)(?:</h|$)", line, re.I)
+            if m:
+                out[n] = m.group(1)
+            elif n and n - 1 not in status and re.match(r" {0,3}(?:=+|-+)\s*$", line) \
+                    and re.match(r"[^\W_].{0,60}(?<![.,:;\]])$", lines[n - 1].strip()):
+                out[n - 1] = lines[n - 1].strip()
+    return out
+
+
+def outside_sections(text, known):
+    """What stands in the claim where nothing checks it: text above the first section or directly under Layers, and
+    sections the kit does not know. The status line, comments and images may stand anywhere."""
+    status = {n for n, level in _status_lines(text) if level}
+    lines = re.sub(r"<!--.*?-->", lambda m: "\n" * m.group(0).count("\n"), text, flags=re.S).split("\n")
+    heads, here, out = _headings(lines, status), "", {}
+    first = min(heads, default=None)
+    if first is not None and not lines[first].lstrip().startswith("##") \
+            and (heads[first] not in known or list(heads.values()).count(heads[first]) > 1):
+        heads[first] = ""       # the title of the page
+    for n, line in enumerate(lines):
+        if n in heads:
+            here = heads[n]
+            if here and here not in known:
+                out[here] = ("section '%s' is not one of the claim's sections, so nothing checks it. Move its text to one that is: %s"
+                             % (here, ", ".join(known)))
+            continue
+        words = re.sub(r"!\[[^\]]*\](?:\([^)]*\)|\[[^\]]*\])|<[^>]*>", "", line)
+        words = re.sub(r"\[\s*\]\([^)]*\)", "", words)       # the link around an image
+        if here in ("", "Layers") and here not in out and n not in status and re.search(r"\w", words):
+            out[here] = ("text %s stands in no section, so nothing checks it: '%s'. Move it to one, for example to Scope"
+                         % ("directly under Layers" if here else "above the first section", " ".join(words.split())[:60]))
+    return list(out.values())
+
+
+def cited_ids(text):
+    """arXiv numbers and DOIs in a text, written one way: 'arXiv:2401.12345', 'doi:10.1000/182'."""
+    out = ["arXiv:" + x.lower() for x in re.findall("(?i)" + ARXIV, text)]
+    for doi in re.findall(DOI, text):
+        doi = doi.rstrip(".,;:!?*_'`")
+        while doi.endswith(")") and doi.count(")") > doi.count("("):
+            doi = doi[:-1].rstrip(".,;:!?*_'`")
+        out.append("doi:" + doi.lower())
+    return list(dict.fromkeys(out))
+
+
+def unlogged_ids(text, opened):
+    """The arXiv numbers and DOIs a claim cites without a web address, which the sources that were opened do not hold."""
+    known = set(cited_ids(opened))
+    return [x for x in cited_ids(re.sub(r"https?://[^\s)>\]]+", " ", text)) if x not in known]
 
 
 def _constant(text):
@@ -456,6 +663,8 @@ def cmd_evidence(args):
                 entry["const"] = _constant(args.const) if not run.legacy else json.loads(args.const)
             ledger[args.id] = entry
             val = resolve(run, ledger, args.id, soft=soft)
+            if args.source is not None and _not_a_number(args.id, val):
+                _complain(run, None, _not_a_number(args.id, val))
             said = label(run, ledger, args.id)
         except Exception as e:
             die("%s does not resolve: %s" % (args.id, e))

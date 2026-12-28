@@ -40,7 +40,7 @@ def cmd_init(args):
     if (sd / "state.json").exists():
         die("a run already exists in %s" % root)
     sd.mkdir(exist_ok=True)
-    state = {"version": __version__, "schema": 2, "created": now(), "type": args.type, "mode": args.mode,
+    state = {"version": __version__, "schema": 3, "created": now(), "type": args.type, "mode": args.mode,
              "lens": args.lens, "gates": {}, "loops": 0, "sealed": {}, "assumptions": [],
              "deviations": [], "sources": [], "evals": [], "verdicts": {}}
     if args.review:
