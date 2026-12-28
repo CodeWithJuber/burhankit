@@ -68,6 +68,7 @@ FILES = """
     src/burhan/ledger.py
     src/burhan/lens.py
     src/burhan/quran.py
+    src/burhan/recurse.py
     src/burhan/review.py
     src/burhan/sealed.py
     src/burhan/stats.py

@@ -1,7 +1,7 @@
 """Where a run stands, what comes next, and raising a claim's status."""
 from __future__ import annotations
 
-from . import contract, review
+from . import contract, recurse, review
 from .core import STATUS_LADDER, _status_lines, claim_status, die, get_run, now, rules_file, with_status
 from .lens import lens_done, lens_on
 from .integrity import (HUMAN_LEVELS, _needs_rehearsal, eval_problem, human_review, last_eval, run_checks,
@@ -53,6 +53,9 @@ def next_step(run):
     decide = "a person decides, in their own terminal: burhan review approve|reject %s"
     if review.stopped(run) and run.gated and not run.legacy:
         return decide % "returns"
+    told = recurse.next_step(run)       # a parent that waits for a child, or a child at its end
+    if told:
+        return told
     if run.gated and st["gates"].get("g1", {}).get("result") != "pass":
         return "log at least the required searches in novelty.md, then burhan gate g1 --verdict new|open|variant|known"
     if run.gated and st["gates"].get("g2", {}).get("result") != "pass":

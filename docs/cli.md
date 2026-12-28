@@ -58,6 +58,11 @@ Runs started by this version have `"schema": 2` in `.burhan/state.json`. Older r
 | `burhan import FILE` | Store a handoff, a replay or another run's evaluation as reported material. It sets no verdict, no ledger entry and no status |
 | `burhan receipt add FILE [--forge COMMAND]` | Check a ForgeKit receipt (the output of `forge verify --json`) and store the answer. Exit code 1 when it proves nothing |
 | `burhan receipt list` | Every receipt, and whether it still counts |
+| `burhan child start "QUESTION" [--for ID] [--why "..."] [--type T] [--keep-both REASON]` | Give a stuck part its own run in `child_runs/Q1`. `--for` names the test, assumption or hypothesis it is for. See [Child runs](#child-runs) |
+| `burhan child close Q1` | End a child with what it found: answered or refuted. Its statement is stored as reported material |
+| `burhan child park Q1 --reason "..."` | End a child without an answer. The claim must list it under Open |
+| `burhan child list` | The children of this run, how each ended, and the limits |
+| `burhan child limits [--depth N] [--questions N] [--hours H] [--reason "..."]` | Set the limits for the whole tree, in the root run. Raising one while the work is under way needs a reason and is a deviation |
 
 Exit codes: 0 when the command did its work, 1 when a check or a rule refused it, 2 for a command
 or option that does not exist, 130 when it was interrupted. `burhan eval` returns the exit code
@@ -127,6 +132,63 @@ What this does and does not do:
   `gzip -dc .burhan/vault/HASH.gz > FILE`. The hash is in the note.
 
 Runs from before version 0.2 keep their sealed files in place, as before.
+
+## Child runs
+
+When one part of a run stays stuck, ask that part as a question of its own. `burhan child start` makes a
+full run for it in `child_runs/Q1`, inside the folder of the parent. The child has its own card, sealed
+data, evaluation and claim. It is a light run, or a pilot under a pilot. A child can have children.
+
+The limits cover the whole tree and are kept in the root run:
+
+| Limit | At the start | What it counts |
+| --- | --- | --- |
+| `--depth` | 3 | levels of children below the root |
+| `--questions` | 8 | every child question ever started. Deleting a child does not free a place |
+| `--hours` | none | hours from the start of the first child. A child gets half of the time that is left when it starts |
+
+At a limit no new child starts. Three ways are left: answer with what is known, weaken the claim, or park
+the question. A child that ends after its time is up is logged as a deviation. A raised limit does not
+move the end of a child that was already started.
+
+The times are what the clock of this machine showed when a command ran. They do not show how long anybody
+worked. The kit notices a clock that went back behind the last start. It does not notice other changes to
+the clock.
+
+A question that is close to one already asked anywhere in the tree is refused, by the same comparison as
+for [hypotheses](#close-hypotheses). An opposite question, or one that differs in a number or a name, is
+allowed. `--keep-both` records why a close one is needed too.
+
+### How a child ends
+
+| Outcome | When |
+| --- | --- |
+| answered | `burhan check` passes there and its claim is at least `claimed` |
+| refuted | A kill test fired there, and its verdict is current |
+| parked | `burhan child park`, with a reason. A parked question can still be closed later |
+
+`close` works out which of the first two it is. Nobody chooses it. When a person was asked in the child's
+run (`burhan review request park`), or the run asks a person at every gate, `park` waits for that decision.
+
+### What the parent may make of it
+
+- The statement of the child is stored in the parent with the standing `reported`. No verdict, assumption
+  or hypothesis changes. The parent runs its own test again.
+- With an open child the claim stays a draft. A parked child must be listed under Open. A refuted one must
+  be named in the claim.
+- `Q1` may stand under Inference, Conjecture or Open. Under Claim, Established or Measured it is an error.
+- An assumption may be resolved as `sourced` with `Q1` as its evidence, when `Q1` was started for it and
+  was answered. Not as `measured`.
+- Files in `child_runs/` are in no snapshot, output list or manifest of the parent. A ledger entry, a frozen
+  file or a verifier's report that points there is an error.
+- When the child changes after it ended, the parent has to close it again.
+- Data that one run of the tree has opened is not unseen for another. `burhan check` compares the hashes of
+  the sealed files, so a copy with one byte changed is not noticed.
+
+The kit cannot see a script that got a number from a child in some other way. The verifier has to look.
+
+With a lens, a child does not repeat the opening lines of the root. A run writes its `stuck` line before it
+starts its first child, and a child does the same before it starts one.
 
 ## Hypotheses and the graph
 

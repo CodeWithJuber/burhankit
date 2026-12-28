@@ -384,9 +384,10 @@ def run_checks(run, strict_numbers=False, status=None):
                 if bad:
                     N.append("verdict %s has no support: %s" % (tid, bad))
     E.extend(sealed.problems(run))
-    from . import contract, review    # they read the checks too, so they cannot be imported at the top
+    from . import contract, recurse, review    # they read the checks too, so they cannot be imported at the top
     more_errors, more_warnings = contract.problems(run)
     E.extend(review.problems(run, status) + more_errors)
+    E.extend(recurse.problems(run))
     W.extend(more_warnings)
 
     if not text:
