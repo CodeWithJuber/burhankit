@@ -19,6 +19,7 @@ except ImportError:     # Windows
     import msvcrt
 
 STATE_DIR = ".burhan"
+LOCK = ".lock"     # the empty file that Windows needs for a lock on a folder
 TEMPLATES = Path(__file__).parent / "templates"
 STATUS_LADDER = ["draft", "claimed", "machine_checked", "independently_checked",
                  "human_explained", "peer_reviewed", "accepted"]
@@ -151,7 +152,7 @@ class FolderLock:
 
     def take(self, wait=True):
         """Returns False when another process holds the lock and wait is off."""
-        fd = os.open(self.path, os.O_RDONLY) if fcntl else os.open(self.path / ".lock", os.O_RDWR | os.O_CREAT)
+        fd = os.open(self.path, os.O_RDONLY) if fcntl else os.open(self.path / LOCK, os.O_RDWR | os.O_CREAT)
         while True:
             try:
                 if fcntl:

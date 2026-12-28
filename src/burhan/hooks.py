@@ -9,7 +9,7 @@ import sys
 from pathlib import Path
 
 from . import guard
-from .core import CHILD_DIR, STATE_DIR, WRITE_TOOLS, Run, claim_status, find_root, holds_run, rules_file, sha256
+from .core import CHILD_DIR, LOCK, STATE_DIR, WRITE_TOOLS, Run, claim_status, find_root, holds_run, rules_file, sha256
 from .sealed import _held_dir, _vault
 from .lens import lens_done, lens_on
 from .integrity import run_checks
@@ -25,7 +25,7 @@ def _lost(run, cmd, cwd):
     kept = [run.root / STATE_DIR, *(p for p in places if p.is_file())]
     spare = _vault(run) if len(kept) > len(places) else None        # every sealed file is in its place: the vault is a second copy
     for marks, paths, instead in guard.sweeps(cmd, cwd, kept):
-        gone = [p for p in paths if spare not in p.parents and (marks is None or _marked(p, marks, spare))]
+        gone = [p for p in paths if spare not in p.parents and p.name != LOCK and (marks is None or _marked(p, marks, spare))]
         if gone:
             top = next(k for k in kept if k == gone[0] or k in gone[0].parents)
             return gone[0].relative_to(run.root).as_posix(), instead % (STATE_DIR if top == kept[0] else top.relative_to(run.root).as_posix())
@@ -41,7 +41,8 @@ def _marked(path, marks, spare):
                             "--ignored", "--", str(path)], cwd=path.parent, capture_output=True, timeout=5)
     except (OSError, subprocess.SubprocessError):
         return True
-    lines = [x for x in r.stdout.decode("utf-8", "replace").split("\0") if x and not (spare and "%s/%s/" % (STATE_DIR, spare.name) in x)]
+    lines = [x for x in r.stdout.decode("utf-8", "replace").split("\0") if x and not x.endswith("/" + LOCK)
+             and not (spare and "%s/%s/" % (STATE_DIR, spare.name) in x)]
     return r.returncode != 0 or any({"??": "?", "!!": "!"}.get(x[:2], "M") in marks for x in lines)
 
 

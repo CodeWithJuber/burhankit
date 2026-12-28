@@ -390,6 +390,11 @@ echo "never run git clean -fdx here" >> notes.md
         self.git("rm", "-rq", "--cached", ".burhan")
         self.refuses(["git clean -fd", "git stash -u"], self.said)
 
+    def test_the_lock_file_that_windows_needs_is_no_record(self):
+        (self.dir / ".burhan" / ".lock").touch()
+        self.allows(["git clean -fd", "find . -name '*.lock' -delete"])
+        self.refuses(["git clean -fdx", "git stash -u", "find . -delete"], self.said)
+
     def test_the_refusal_says_why_and_what_to_do(self):
         self.refuses(["git clean -fdx"], "only copy of the sealed data")
         self.refuses(["git clean -fdx"], "git clean -fdx -e .burhan")
