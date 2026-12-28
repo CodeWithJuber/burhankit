@@ -3,7 +3,7 @@
 [![CI](https://github.com/CodeWithJuber/burhankit/actions/workflows/ci.yml/badge.svg)](https://github.com/CodeWithJuber/burhankit/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue.svg)](https://www.python.org/downloads/)
-[![Version 0.2.0](https://img.shields.io/badge/version-0.2.0-teal.svg)](src/burhan/__init__.py)
+[![Version 0.2.1](https://img.shields.io/badge/version-0.2.1-teal.svg)](src/burhan/__init__.py)
 
 **A research kit for AI agents that will not claim what it has not proved.**
 
@@ -382,7 +382,7 @@ The CLI and the templates work for a person just as well. `burhan init`,
 then follow `burhan status` — it always says what comes next.
 
 **Git and CI.** `hooks/git/pre-commit` blocks a commit whose claim fails `burhan check`. In CI,
-run `burhan check` in the run folder.
+run `burhan check` in the run folder, with `--without-data` when the held-out data is not in the checkout.
 
 More: [docs/integrations.md](docs/integrations.md), [docs/cli.md](docs/cli.md).
 

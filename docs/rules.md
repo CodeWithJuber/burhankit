@@ -47,3 +47,7 @@ finishing a turn with a claim that fails its checks. They are guard rails. They 
 sandbox, and a determined agent can route around them. The vault is not a lock either: it stops
 accidents and shortcuts, and anyone with a shell can still unpack it. The independent verifier is the real
 defence, which is why the status ladder needs one.
+
+What the hook for shell commands is known to miss: a file name put together while the command runs (`data/$f.csv`),
+a script that names the file and is run by a later command, and a clean-up started from inside a program. It also
+refuses some harmless commands, such as `test -f` on a sealed file. The message says what to do instead.

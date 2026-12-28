@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.2.1
+
+It closes the gaps that a separate review found in 0.2.0.
+
 ### Breaking
 
 - Only a verifier's `confirmed` lifts a claim above `claimed`. After `partly` or `refuted`, its text has to change and be
