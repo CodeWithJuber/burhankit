@@ -19,7 +19,7 @@ To try a checkout without installing: `claude --plugin-dir ./burhankit`.
 | `/burhan:start`, `gate`, `test`, `claim`, `verify`, `status` | One command per stage |
 | Agents `verifier`, `critic`, `librarian`, `generator`, `lens-reader` | Separate contexts for judging, searching and generating |
 | Hook `SessionStart` | Tells the agent the state of the run in this folder |
-| Hook `PreToolUse` | Blocks reading sealed data before the frozen evaluation, editing frozen files, and writing run state by hand |
+| Hook `PreToolUse` | Blocks reading sealed data or its vault before the frozen evaluation, recording a person's approval, editing frozen files, and writing run state by hand |
 | Hook `Stop` | Blocks ending a turn while `claim.md` is above draft and fails `burhan check` |
 
 The hooks need `python3` on the path. They do nothing in a folder that holds no run.
@@ -46,7 +46,8 @@ CLI (`pipx install git+https://github.com/CodeWithJuber/burhankit`) so the agent
 The agent prompts in `agents/` are plain Markdown and can be pasted into any system that
 supports sub-agents or roles.
 
-Without hooks, nothing blocks an early look at sealed data. `burhan check` still catches a
+Without hooks, the vault still keeps sealed data out of an accidental look, but nothing refuses a command
+that unpacks it. `burhan check` still catches a
 changed sealed file, a changed frozen file, and every claim-level problem.
 
 ## Git

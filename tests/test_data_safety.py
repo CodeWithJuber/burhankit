@@ -1,4 +1,6 @@
-"""Nothing the kit does may lose a user's data or a line of the run's record."""
+"""Nothing the kit does may lose a user's data or a line of the run's record.
+
+These runs keep their sealed files in place, as runs from before schema 2 do. test_vault.py has the new layout."""
 import json
 import shutil
 import sys
@@ -8,12 +10,12 @@ import time
 from pathlib import Path
 from unittest import mock
 
-from helpers import RunCase
+from schema2 import OldRun
 
 from burhan import core, guard
 
 
-class DataSafety(RunCase):
+class DataSafety(OldRun):
     def sealed_run(self):
         self.start()
         self.gates()
@@ -83,7 +85,7 @@ class DataSafety(RunCase):
         self.assertEqual(len({a["id"] for a in self.state["assumptions"]}), 8)
 
 
-class HookBypass(RunCase):
+class HookBypass(OldRun):
     def denied(self, tool, **ti):
         out = self.hook("pre-tool", tool_name=tool, tool_input=ti).stdout
         return bool(out.strip()) and json.loads(out)["hookSpecificOutput"]["permissionDecision"] == "deny"
@@ -120,7 +122,6 @@ class HookBypass(RunCase):
         self.assertFalse(self.denied("Grep", pattern="a", path=str(self.dir / "evaluate.py")))
 
     def test_the_hook_config_covers_every_tool_that_reads(self):
-        # Glob is left out on purpose: it returns file names, never content
         from helpers import ROOT
         cfg = json.loads((ROOT / "hooks" / "hooks.json").read_text())
         matcher = cfg["hooks"]["PreToolUse"][0]["matcher"].split("|")

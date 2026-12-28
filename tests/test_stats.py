@@ -434,11 +434,10 @@ class Command(RunCase):
     def test_out_never_replaces_other_work(self):
         self.start()
         self.b("seal", "heldout.json", ok=True)
-        before = (self.dir / "heldout.json").read_bytes()
         self.write("results.json", {"a": 1})
         for name in ("heldout.json", "results.json", "evaluate.py", "evidence.json", ".burhan/x.json"):
             self.assertIn("another name", self.stats("holm", "--p", "0.01", "--out", name, ok=False).stderr)
-        self.assertEqual((self.dir / "heldout.json").read_bytes(), before)
+        self.assertFalse((self.dir / "heldout.json").exists())      # the name stays free for the sealed file
         self.assertNotIn("stats_outputs", self.state)
 
     def test_out_beside_a_run_is_written_but_not_recorded(self):

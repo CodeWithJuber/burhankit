@@ -1,6 +1,7 @@
 # Lens log
 
-One line per state, and one more whenever the work is stuck. The lens asks a question; the tests answer it.
+One line at the root question, one at each gate the run passes, and one whenever the work is stuck.
+The lens asks a question; the tests answer it. To work without it: `burhan init --lens none`.
 
 Rules for this lens:
 
@@ -10,11 +11,19 @@ Rules for this lens:
 4. The Quran is read on its own terms. It is not bent to fit a current scientific result, and no
    "scientific miracle" is claimed. Results change; the lens gives direction and conduct.
 5. An idea that came from reflection is tested like any other idea.
-6. Open every state with its question below and record it with `burhan lens STATE --passage ...
-   --source ... --action ...` (or `--skip REASON`). When stuck at any state, record
-   `burhan lens stuck --at STATE ...` with the R question before the stuck part becomes its own
-   run; a stuck point cannot be skipped. `burhan check` asks for these lines before a claim.
-   Rows typed by hand into this file do not count.
+6. Record a line with `burhan lens STATE --passage ... --source ... --action ...`. Before a claim,
+   `burhan check` asks for three kinds of line and no more:
+   - the root question, S0 or S1. One of the two is enough;
+   - each gate the run has passed: G1, G2, G3;
+   - a stuck point, when a test failed or a `jump` was made: `burhan lens stuck --at STATE ...`
+     with the R question, before the stuck part becomes its own run. It cannot be skipped.
+   The other rows are there for when a question helps. Earlier versions asked for a line at every
+   state, which invites lines written only to fill a row. A child question does not repeat the
+   root line. (A run started with an earlier version still asks for every state.)
+7. `--passage` takes a verse (`2:255`), a range (`96:1-5`), or a hadith collection and number. The
+   tool checks that the verse exists. It does not check what a passage means, or a hadith's grading.
+8. `--skip` takes a full sentence that is true of that state. Rows typed by hand into this file do
+   not count.
 
 The passages are the author's references, linked to a state by reflection. Fetch and read each
 with a tafsir before using it. Recorded lines are appended below the reference rows.

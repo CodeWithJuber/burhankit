@@ -139,7 +139,7 @@ Full algorithm, with the adjust-by-signed-steps procedure and the eight verify c
 | --- | --- |
 | A number that was never measured | Numbers reach a claim only through a ledger that reads them from result files. Typed numbers fail the check |
 | A test written after the result | The problem card and the evaluation are frozen and hashed first |
-| Peeking at test data | Held-out data is sealed. A hook blocks the agent from opening it before the frozen evaluation, which runs once |
+| Peeking at test data | Held-out data moves into a vault until the frozen evaluation, which runs once. A hook blocks the agent from opening the vault. This stops accidents and shortcuts, not someone with a shell who means to |
 | An assumption that became a fact | Assumptions are logged. An unresolved one caps the claim at conjecture |
 | A failed test argued away | Failed tests are reported first, by id. A fired kill test stands |
 | Self-graded work | Status cannot rise above `claimed` without an independent verifier, who gets the failures first |

@@ -14,14 +14,13 @@ import shutil
 import subprocess
 import sys
 import time
-from pathlib import Path
 
-from . import sealed
+from . import gates, sealed
 from .core import (STATE_DIR, STATUS_LADDER, TYPES, FolderLock, _frozen_shas, _manifest, canonical,
                    card_test_lines, card_tests, claim_body, claim_status, die, digest, eval_command,
                    frozen_list, frozen_script, get_run, inside, log_problems, now, run_files, sections,
                    sha256, strip_comments)
-from .ledger import PH_RE, fmt, load_ledger, resolve, typed_numbers
+from .ledger import PH_RE, claim_checks, fmt, load_ledger, resolve, support_problem
 from .lens import lens_errors
 
 CARD_REQUIRED = ["Question", "In plain words", "Gap measure", "Strongest baseline", "Hypothesis",
@@ -128,25 +127,6 @@ def _cited(ledger, ids):
     return sorted(out)
 
 
-def _origins(run, ledger, key):
-    """Where the numbers behind a ledger id come from: 'eval', 'stats', 'const' or 'other'. A file
-    counts as evaluation output only while it still has the hash the evaluation recorded."""
-    out, e = set(), last_eval(run) or {}
-    for k in _cited(ledger, [key]):
-        entry = ledger.get(k, {})
-        if "source" in entry:
-            f = Path(entry["source"].partition("#")[0]).as_posix()
-            p, origin = inside(run.root, f), entry.get("origin") or "eval"
-            recorded = e.get("outputs", {}).get(f)
-            if origin.startswith("eval"):
-                out.add("eval" if recorded and p and p.is_file() and sha256(p) == recorded else "other")
-            else:
-                out.add(origin)
-        elif "const" in entry:
-            out.add("const")
-    return out
-
-
 def _evidence_problem(run, ledger, ids, rule_ids=()):
     """Why these ledger ids cannot support a verdict, or None."""
     if not ids:
@@ -156,12 +136,12 @@ def _evidence_problem(run, ledger, ids, rule_ids=()):
             resolve(run, ledger, key)
         except Exception as e:
             return "%s does not resolve: %s" % (key, e)
-    where = {key: _origins(run, ledger, key) for key in ids}
+    weak, n = {key: support_problem(run, ledger, key) for key in ids}, last_eval(run)["n"]
     for key in rule_ids:
-        if "other" in where[key] or where[key] <= {"const"}:
-            return "its rule uses %s, which is not a number from evaluation #%d" % (key, last_eval(run)["n"])
-    if not any("eval" in w and "other" not in w for w in where.values()):
-        return "none of %s is a number from evaluation #%d" % (", ".join(ids), last_eval(run)["n"])
+        if weak[key]:
+            return "its rule uses %s, which is not a number from evaluation #%d. %s" % (key, n, weak[key])
+    if all(weak.values()):
+        return "none of %s is a number from evaluation #%d. %s" % (", ".join(ids), n, "; ".join(weak.values()))
     return None
 
 
@@ -432,23 +412,18 @@ def run_checks(run, strict_numbers=False, status=None):
         E.append("'What failed' says nothing failed, but these tests failed: "
                  + ", ".join(l.split(":")[0] for l in kit_lines))
     N.extend(link_problems(run, secs))
+    N.extend(gates.claim_errors(run, text))
 
     own_words = strip_comments(text)
     for line in kit_lines:      # a threshold quoted from the frozen card is not a typed result
         own_words = own_words.replace(line, "")
-    for num in typed_numbers(own_words, strict_numbers or not run.legacy):
-        E.append("typed number '%s' in claim.md: a measured number must come from the ledger as a "
-                 "{{E..}} placeholder (put design constants in backticks)" % num)
+    more_errors, more_warnings = claim_checks(run, own_words, strict_numbers)
+    E.extend(more_errors)
+    W.extend(more_warnings)
     try:
         ledger = load_ledger(run)
-    except ValueError as e:
+    except ValueError:      # said by claim_checks
         ledger = {}
-        E.append(str(e))
-    for key, spec in sorted(set(PH_RE.findall(strip_comments(text)))):
-        try:
-            fmt(resolve(run, ledger, key), spec or None)
-        except Exception as e:  # report every unresolved number, whatever the cause
-            E.append("placeholder {{%s}} does not resolve: %s" % (key, e))
     for tid, v in verdicts.items():
         for eid in v.get("evidence", []):
             if eid not in ledger:

@@ -50,7 +50,7 @@ Run `burhan status` whenever you are unsure what comes next.
 5. If a test fails: name one failure class, change one thing by a signed step, log it.
    Record each shift with `burhan adjust --at STATE --change "..." --step +10|+20|-10|half|jump`;
    shifts can be made at any state. A part that stays stuck becomes its own run.
-   If the run has a lens, open every state with its question, have the `lens-reader` agent
+   If the run has a lens, open the root question (S0 or S1) and each gate with its question, have the `lens-reader` agent
    fetch the passage, and record it with `burhan lens STATE ...`. When stuck at any state,
    record `burhan lens stuck --at STATE ...` before recursing. `burhan lens` also turns the
    lens on in a run started without one.

@@ -113,3 +113,19 @@ Three things still slipped through.
 | Gate G3 passed with no prior-art search, because a validation run skips G1 and the check depended on G1 | G3 needs at least one logged search when G1 never ran (enforced) |
 | A second wrong explanation of a cost, caught by the verifier | No new rule: rule 9 and the verifier did their job |
 
+## Version 0.2 of the kit: what an outside review found
+
+Reviewers read the code and tried to get past it. These holes were found by reading and by trying,
+not by a run that went wrong.
+
+| Mistake | Rule |
+| --- | --- |
+| Sealed files stayed readable in their place. One `cat data/*` opened them, and only the hook stood in the way | Sealed data moves into the vault until the evaluation. The hook is the second guard, not the only one |
+| A result file could be edited after the evaluation, and a typed value could enter as `--const` or through `burhan stats`. Neither showed in the claim | A ledger entry keeps the hash and the origin of its file, and the claim says beside the number what it is |
+| Only typed decimals and percentages were found. `95 out of 100`, `400ms` and a number in a code span passed | Every typed number in the claim is an error; a chosen number goes in with `--const` |
+| A rehearsal only had to name the script, so another command could stand in for the evaluation | The rehearsal is the command on the card. Only its data arguments may differ |
+| Ten copies of one query passed the novelty gate, and a provisional pass was not visible in the claim | Different queries are counted, and the claim says "provisional" |
+| The loop from the gates back to the problem had no end | After five returns the run stops until a person decides |
+| A full run with the lens needed eleven or more lens lines before the check passed, and a line for the verse 200:500, which does not exist, was accepted | The lens asks at the root question, at the gates and at stuck points. A skip is a full sentence, and a verse must exist |
+| `human_explained`, `peer_reviewed` and `accepted` passed the check after they were only typed | The hook refuses `burhan review approve` from an agent and asks for the person |
+| The stop hook let a claim through when it could not read its status | A status that cannot be read is a problem, not a draft |

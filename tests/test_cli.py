@@ -174,22 +174,20 @@ class Flow(RunCase):
         self.b("check", ok=True)                   # a run without a lens is checked as before
         self.full_lens_line("stuck", at="S6")      # the lens is turned on at the stuck point
         r = self.b("check", ok=False)
-        for s in ("S0", "S1", "G1", "G2", "S2", "S3", "S4", "S5", "S6", "S7", "S9", "D", "A"):
-            self.assertIn("no lens line for %s " % s, r.stdout)
+        for s in ("the root question", "G1", "G2"):
+            self.assertIn("no lens line for %s" % s, r.stdout)
+        self.assertNotIn("no lens line for S2", r.stdout)       # child questions do not repeat it
         self.assertNotIn("no lens line for stuck", r.stdout)
         with open(self.dir / "lens.md", "a") as f:   # a hand-typed row does not count
             f.write("| S0 | typed | 96:1-5 | x | y |\n")
-        self.assertIn("no lens line for S0 ", self.b("check", ok=False).stdout)
-        for s in ("S0", "S1", "G1", "G2", "S2", "S4", "S5", "S6", "S7", "S9", "D", "A"):
+        self.assertIn("no lens line for the root question", self.b("check", ok=False).stdout)
+        for s in ("S0", "G1"):
             self.full_lens_line(s)
-        self.lens("S3", skip="one piece only")
+        self.lens("G2", skip="the scores came from a critic who works without the lens")
         self.b("check", ok=True)
         self.assertIn("lens lines:", self.b("status", ok=True).stdout)
         self.verify()
         self.claim(status="independently_checked")
-        self.assertIn("no lens line for S8", self.b("check", ok=False).stdout)
-        self.full_lens_line("S8")
-        self.b("promote", "independently_checked", ok=True)
         self.b("check", ok=True)
         with open(self.dir / "novelty.md", "a") as f:
             f.write("| 11 | d | web | fresh search | nothing found | open |\n")
@@ -271,13 +269,13 @@ class Flow(RunCase):
         self.start()
         self.gates()
         self.b("seal", "heldout.json", ok=True)
-        before = (self.dir / "heldout.json").read_bytes()
+        self.assertFalse((self.dir / "heldout.json").exists())
         r = self.b("freeze", ok=False)
         self.assertIn("rehearsal", r.stdout)
         r = self.b("dry", "--", sys.executable, "evaluate.py", ok=False)   # defaults to the sealed file
         self.assertIn("out of reach", r.stdout)
         self.assertFalse((self.dir / "results.json").exists())            # nothing was computed from it
-        self.assertEqual((self.dir / "heldout.json").read_bytes(), before)  # and it is back in place
+        self.assertFalse((self.dir / "heldout.json").exists())             # and it is still in the vault
         self.assertFalse((self.dir / ".burhan" / "held").exists())
         self.b("freeze", ok=False)                                        # a failed rehearsal does not count
         self.dry()
@@ -298,6 +296,8 @@ class Flow(RunCase):
 
     def test_a_stale_rehearsal_gives_sealed_files_back(self):
         self.start()
+        p = self.dir / ".burhan" / "state.json"
+        p.write_text(json.dumps({**self.state, "schema": 1}))              # older runs keep sealed files in place
         self.b("seal", "heldout.json", ok=True)
         held = self.dir / ".burhan" / "held"
         held.mkdir()

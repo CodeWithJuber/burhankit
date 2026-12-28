@@ -66,7 +66,7 @@ def cmd_init(args):
     print("Run started in %s" % root)
     print("Created: " + ", ".join(made))
     if args.lens == "quranic":
-        print("The Quranic lens is on: each state opens with a question and a passage. To run without it, start with: "
+        print("The Quranic lens is on: the root question, each gate and every stuck point open with a question and a passage. To run without it, start with: "
               "burhan init --lens none")
     print("Next: fill card.md, log searches in novelty.md, then: burhan gate g1 --verdict ...")
 

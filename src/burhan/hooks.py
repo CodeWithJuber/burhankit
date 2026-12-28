@@ -8,15 +8,16 @@ import sys
 from pathlib import Path
 
 from . import guard
-from .core import STATE_DIR, WRITE_TOOLS, Run, claim_status, find_root, sha256
-from .sealed import _held_dir
+from .core import STATE_DIR, WRITE_TOOLS, Run, claim_status, find_root, rules_file, sha256
+from .sealed import _held_dir, _vault
 from .lens import lens_done, lens_on
 from .integrity import run_checks
 from .status import next_step
 
+
 def _mentions(cmd, rel):
-    name = Path(rel).name
-    return rel in cmd or re.search(r"(?<![\w.-])%s(?![\w-])" % re.escape(name), cmd) is not None
+    """True when the command names the file. NAME.sealed is only the note about it."""
+    return re.search(r"(?:%s|(?<![\w.-])%s(?![\w-]))(?!\.sealed\b)" % (re.escape(rel), re.escape(Path(rel).name)), cmd) is not None
 
 
 def _runs_in_play(data):
@@ -29,6 +30,8 @@ def _runs_in_play(data):
         tops = [p for p in places if p.is_dir()]
     else:
         given = ti.get("file_path") or ti.get("notebook_path") or ti.get("path")
+        if tool == "Glob":
+            given = guard.fixed_part(os.path.join(given or ".", ti.get("pattern") or ""))
         places = {cwd, cwd / os.path.expanduser(given)} if given else {cwd}
         tops = [cwd / os.path.expanduser(ti.get("path") or ".")] if tool == "Grep" else []
     roots = {find_root(p) for p in places} - {None}
@@ -45,12 +48,19 @@ def _deny(reason):
 
 
 def _pre_tool(data):
+    if data.get("tool_name") == "Bash" and guard.records_approval((data.get("tool_input") or {}).get("command", ""),
+                                                                  data.get("cwd") or os.getcwd()):
+        return _deny("only a person can record this decision. Show the person what to look at and ask them to run "
+                     "`burhan review approve ...` or `burhan review reject ...` in their own terminal.")
     cwd, roots = _runs_in_play(data)
     for root in roots:
         try:
             reason = _refusal(Run(root), cwd, data.get("tool_name", ""), data.get("tool_input") or {})
-        except (OSError, ValueError):
-            continue
+        except (OSError, ValueError) as e:
+            # the state cannot tell what is sealed, so what lies in .burhan stays shut; other work goes on
+            reason = STATE_DIR in json.dumps(data.get("tool_input") or {}) and (
+                "the state of the run in %s cannot be read (%s), so nothing in %s may be opened or changed. "
+                "A person has to repair it or bring back a copy." % (root, e, STATE_DIR))
         if reason:
             return _deny(reason)
     return 0
@@ -60,14 +70,18 @@ def _refusal(run, cwd, tool, ti):
     """Why this tool call may not go ahead in this run, or None."""
     st = run.state
     sealed, fz, opened = st.get("sealed", {}), st.get("freeze"), bool(st.get("evals"))
-    sealed_msg = ("%s is sealed held-out data. It opens once, through `burhan eval -- <frozen evaluation>` "
+    sealed_msg = ("%s is sealed held-out data. It opens once, through `burhan eval` "
                   "after `burhan freeze`. Looking at it earlier would let the result shape the test.")
+    vault_msg = ("sealed data lies in .burhan/vault, and in .burhan/held during a rehearsal. Nobody lists, reads or copies it "
+                 "before `burhan eval` opens it. To copy the run, name the files you need or leave .burhan out "
+                 "(rsync --exclude .burhan).")
     broad_msg = " This command or search would read it along with other files: name the files or folder you need."
     own_msg = "the run state is written only by the burhan CLI."
     frozen_msg = ("%s is frozen. If it must change, log the deviation first: "
                   "burhan amend %s --reason '...'. The claim will have to report it.")
     frozen = [f for f, m in (fz["files"] if fz else {}).items() if not m.get("unlocked")]
     record = run.root / STATE_DIR
+    closed = [_vault(run), _held_dir(run)] if st.get("vault") and not opened else []
     if tool == "Bash":
         cmd = ti.get("command", "")
         if guard.plain_kit_command(cmd):
@@ -75,10 +89,12 @@ def _refusal(run, cwd, tool, ti):
         for rel in sealed:
             if not opened and _mentions(cmd, rel):
                 return sealed_msg % rel
-            if not opened and guard.reads(cmd, cwd, run.root / rel):
+            if not opened and os.path.lexists(run.root / rel) and guard.reads(cmd, cwd, run.root / rel):
                 return sealed_msg % rel + broad_msg
             if guard.writes(cmd, cwd, run.root / rel):
                 return "%s is sealed data and must stay as it was sealed." % rel
+        if any(guard.opens_folder(cmd, cwd, folder) for folder in closed):
+            return vault_msg
         if guard.reads(cmd, cwd, record / "held" / "x") and _held_dir(run).is_dir():
             return "sealed data is set aside while a rehearsal runs."
         if guard.writes(cmd, cwd, record, tree=True) \
@@ -88,9 +104,14 @@ def _refusal(run, cwd, tool, ti):
             if guard.writes(cmd, cwd, run.root / f):
                 return frozen_msg % (f, f)
         return None
+    if tool == "Glob":
+        pattern = os.path.join(ti.get("path") or ".", ti.get("pattern") or "")
+        return vault_msg if any(guard.names_in(pattern, cwd, folder) for folder in closed) else None
     if tool == "Grep":
+        if any(guard.names_in(ti.get("path") or ".", cwd, folder) for folder in closed):
+            return vault_msg
         for rel in sealed:
-            if not opened and guard.search_reads(ti, cwd, run.root / rel):
+            if not opened and os.path.lexists(run.root / rel) and guard.search_reads(ti, cwd, run.root / rel):
                 return sealed_msg % rel + broad_msg
         return None
     path = ti.get("file_path") or ti.get("notebook_path") or ti.get("path") or ""
@@ -99,6 +120,8 @@ def _refusal(run, cwd, tool, ti):
         return None
     if rel in sealed and (not opened or tool in WRITE_TOOLS):
         return sealed_msg % rel
+    if any((run.root / rel).is_relative_to(folder) for folder in closed) and tool not in WRITE_TOOLS:
+        return vault_msg
     if rel.startswith(STATE_DIR + "/held/"):
         return "sealed data is set aside while a rehearsal runs."
     if tool in WRITE_TOOLS:
@@ -126,23 +149,27 @@ def hook(kind):
     st = run.state
 
     if kind == "session-start":
-        print("This folder holds a Burhan research run. Its rules are in AGENTS.md. Run state: type=%s, mode=%s, "
+        rules = rules_file(run)
+        print("This folder holds a Burhan research run. Its rules are in %s. Run state: type=%s, mode=%s, "
               "card %s, %d evaluation(s), verdicts: %s. Next step: %s"
-              % (st["type"], st["mode"], "frozen" if st.get("freeze") else "not frozen", len(st.get("evals", [])),
+              % (rules, st["type"], st["mode"], "frozen" if st.get("freeze") else "not frozen", len(st.get("evals", [])),
                  ", ".join("%s=%s" % kv for kv in sorted((t, v["result"]) for t, v in st.get("verdicts", {}).items())) or "none",
                  next_step(run)))
         if lens_on(run):
-            print("Lens: %s. Open every state with its question in lens.md and record it with burhan lens STATE; "
-                  "when stuck at any state, burhan lens stuck --at STATE before recursing. Fetch the text with a "
-                  "source tool, never from memory. burhan check asks for these lines before a claim. Lines so far: %s"
-                  % (st["lens"], ", ".join(sorted(lens_done(run))) or "none"))
+            when = ("Open every state with its question in lens.md and record it with burhan lens STATE" if run.legacy else
+                    "It opens the root question (S0 or S1) and each gate, with the questions in lens.md: burhan lens STATE. "
+                    "Child questions do not repeat it")
+            print("Lens: %s. %s; when stuck at any state, burhan lens stuck --at STATE before recursing. Fetch the "
+                  "text with a source tool, never from memory. burhan check asks for these lines before a claim. "
+                  "Lines so far: %s" % (st["lens"], when, ", ".join(sorted(lens_done(run))) or "none"))
         return 0
 
     if kind == "stop":
         if data.get("stop_hook_active"):
             return 0
         cp = root / "claim.md"
-        if not cp.is_file() or claim_status(cp.read_text()) in (None, "draft"):
+        status = claim_status(cp.read_text(errors="replace")) if cp.is_file() else "draft"
+        if status == "draft":
             return 0
         errors, _ = run_checks(run)
         if not errors:
@@ -152,9 +179,9 @@ def hook(kind):
         if marker.is_file() and marker.read_text() == sig:
             return 0
         marker.write_text(sig)
-        print("burhan: claim.md is marked above draft but fails %d check(s):\n- %s\n"
+        print("burhan: claim.md %s fails %d check(s):\n- %s\n"
               "Fix them, or set 'Status: draft' and say plainly what is not yet shown."
-              % (len(errors), "\n- ".join(errors[:10])), file=sys.stderr)
+              % ("is marked above draft but" if status else "has no Status line that can be read, and it", len(errors), "\n- ".join(errors[:10])), file=sys.stderr)
         return 2
     return 0
 
