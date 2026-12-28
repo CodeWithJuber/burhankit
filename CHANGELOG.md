@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+### The hook for shell commands
+
+- It refuses clean-ups that would delete the only copy of the sealed data or a record that git does not hold: `git clean -x`
+  and `-X`, `git stash -u` and `-a`, `find ... -delete`, `find ... | xargs rm`. The message names a way to leave the run out.
+- It looks at the path, not at the file name alone. With `data/test/labels.csv` sealed, `cat data/train/labels.csv` runs.
+- A name in a commit message, in the text of `echo`, in a here-document that goes into a file, in a `grep` pattern or in the
+  text given to `burhan` is no longer a read. When something on the line could run that text, it still counts.
+- It now sees more ways into the vault: `echo "zcat ..." | sh`, `$(...)` inside quotes, a here-document given to `python3`.
+
 ## 0.2.0
 
 It closes the holes that an outside review found, so a claim cannot outlive its
