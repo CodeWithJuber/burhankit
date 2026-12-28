@@ -17,7 +17,7 @@ def draw(seed):
 
 
 if __name__ == "__main__":
-    for name, seed in (("dev", 1), ("heldout", 2)):
+    for name, seed in (("dev", 1), ("heldout", 3)):
         with open("data/%s.json" % name, "w") as f:
             json.dump(draw(seed), f)
         print("wrote data/%s.json (seed %d)" % (name, seed))

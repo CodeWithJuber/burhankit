@@ -1,149 +1,16 @@
 """End-to-end tests for the burhan CLI. Standard library only: python3 -m unittest discover -s tests -v"""
 import json
-import os
-import subprocess
 import sys
-import tempfile
 import unittest
-from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT / "src"))
-from burhan import stats  # noqa: E402
-from burhan.cli import safe_eval, typed_numbers  # noqa: E402
+from helpers import CARD, RunCase
+from burhan import stats
+from burhan.ledger import safe_eval, typed_numbers
 
-CARD = """# Problem card
-
-Type: empirical
-Mode: full
-
-## Question
-Does B beat A?
-
-## In plain words
-We compare two things.
-
-## Intention
-A test.
-
-## Gap measure
-Error on held-out data.
-
-## Strongest baseline
-A, which differs from B in one setting.
-
-## Hypothesis
-B is better.
-
-## Tests
-- S1: B error at least 10% below A
-- K1: we are wrong if B is worse than A
-- M1: runtime within 5%
-- P1: the gain is under 50%
-
-## Data and seeds
-heldout.json is sealed.
-
-## Frozen files
-- evaluate.py
-
-## Given, not learned
-none
-
-## Budget
-small
-"""
-
-CLAIM = """# Claim
-
-Status: {status}
-
-## What failed
-{failed}
-
-## Claim
-B had {number} lower error than A.
-
-## Scope
-One data set.
-
-## Layers
-### Established
-none
-### Measured
-S1 passed.
-### Inference
-none
-### Conjecture
-none
-### Open
-{open}
-
-## Given, not learned
-none
-
-## Deviations and reruns
-{devs}
-"""
+ONE_NUMBER = "import json\njson.dump({'x': 1}, open('out.json', 'w'))\n"
 
 
-class Flow(unittest.TestCase):
-    def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
-        self.dir = Path(self.tmp.name).resolve()
-
-    def tearDown(self):
-        self.tmp.cleanup()
-
-    def b(self, *args, stdin=None, ok=None):
-        r = subprocess.run([sys.executable, str(ROOT / "scripts" / "burhan"), *args], cwd=self.dir,
-                           capture_output=True, text=True, input=stdin)
-        if ok is True:
-            self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
-        if ok is False:
-            self.assertNotEqual(r.returncode, 0, r.stdout + r.stderr)
-        return r
-
-    def hook(self, kind, **data):
-        data.setdefault("cwd", str(self.dir))
-        return self.b("hook", kind, stdin=json.dumps(data))
-
-    def claim(self, status="claimed", failed="M1 failed.", number="{{E3:.1f}}%", open_="none", devs="none"):
-        (self.dir / "claim.md").write_text(CLAIM.format(status=status, failed=failed, number=number, open=open_, devs=devs))
-
-    def start(self):
-        self.b("init", "--lens", "none", ok=True)    # these tests exercise the checks without a lens
-        (self.dir / "card.md").write_text(CARD)
-        (self.dir / "heldout.json").write_text(json.dumps({"a": 2.0, "b": 1.5, "ta": 10.0, "tb": 11.0}))
-        (self.dir / "dev.json").write_text(json.dumps({"a": 3.0, "b": 2.5, "ta": 10.0, "tb": 10.5}))
-        (self.dir / "evaluate.py").write_text(
-            "import json, sys\nsrc = sys.argv[1] if len(sys.argv) > 1 else 'heldout.json'\nd = json.load(open(src))\n"
-            "out = 'results.json' if src == 'heldout.json' else 'results_dev.json'\n"
-            "json.dump({'a': d['a'], 'b': d['b'], 'ta': d['ta'], 'tb': d['tb']}, open(out, 'w'))\nprint('done')\n")
-
-    def dry(self, ok=True):
-        return self.b("dry", "--", sys.executable, "evaluate.py", "dev.json", ok=ok)
-
-    def gates(self):
-        rows = "".join("| %d | 2026-01-01 | web | query %d | nothing found | open |\n" % (i, i) for i in range(10))
-        with open(self.dir / "novelty.md", "a") as f:
-            f.write(rows)
-        self.b("gate", "g1", "--verdict", "open", ok=True)
-        self.b("gate", "g2", "--scores", "1,2,1,2,2", "--by", "critic", ok=True)
-
-    def to_verdicts(self):
-        self.start()
-        self.gates()
-        self.b("seal", "heldout.json", ok=True)
-        self.dry()
-        self.b("freeze", ok=True)
-        self.b("eval", "--", sys.executable, "evaluate.py", ok=True)
-        self.b("evidence", "add", "E1", "--source", "results.json#a", ok=True)
-        self.b("evidence", "add", "E2", "--source", "results.json#b", ok=True)
-        self.b("evidence", "add", "E3", "--expr", "100 * (1 - E2 / E1)", ok=True)
-        for t, v in (("S1", "pass"), ("K1", "pass"), ("M1", "fail"), ("P1", "pass")):
-            self.b("verdict", t, v, ok=True)
-
+class Flow(RunCase):
     def test_gate_needs_logged_searches(self):
         self.start()
         r = self.b("gate", "g1", "--verdict", "new", ok=False)
@@ -183,8 +50,8 @@ class Flow(unittest.TestCase):
         self.b("freeze", ok=True)
         r = self.hook("pre-tool", tool_name="Edit", tool_input={"file_path": str(self.dir / "evaluate.py")})
         self.assertIn("frozen", r.stdout)
-        self.b("eval", "--", sys.executable, "evaluate.py", ok=True)
-        r = self.b("eval", "--", sys.executable, "evaluate.py", ok=False)
+        self.b("eval", ok=True)
+        r = self.b("eval", ok=False)
         self.assertIn("already opened", r.stderr)
         r = self.hook("pre-tool", tool_name="Read", tool_input={"file_path": str(self.dir / "heldout.json")})
         self.assertEqual(r.stdout.strip(), "")  # after the one evaluation, reading is allowed
@@ -196,7 +63,8 @@ class Flow(unittest.TestCase):
         self.dry()
         self.b("freeze", ok=True)
         r = self.b("eval", "--", sys.executable, "-c", "print(1)", ok=False)
-        self.assertIn("frozen file", r.stderr)
+        self.assertIn("frozen evaluation command", r.stderr)
+        self.b("eval", "--", sys.executable, "evaluate.py", ok=True)      # repeating the frozen command is fine
 
     def test_claim_checks(self):
         self.to_verdicts()
@@ -210,13 +78,21 @@ class Flow(unittest.TestCase):
         self.b("check", ok=True)
         self.b("render", ok=True)
         self.assertIn("25.0%", (self.dir / "claim.rendered.md").read_text())
+        p = self.dir / "claim.md"
+        p.write_text(p.read_text().replace("## Scope\n", "## Scope\nOnly on this machine. "))
+        self.assertIn("claim.rendered.md does not show the claim", self.b("check", ok=False).stdout)
+        self.b("render", ok=True)
+        self.b("check", ok=True)
+        self.b("promote", "draft", ok=True)
+        self.assertIn("Status: draft", (self.dir / "claim.rendered.md").read_text())
+        self.b("check", ok=True)
         self.claim(status="independently_checked")        # status needs a verifier
         r = self.b("check", ok=False)
         self.assertIn("separate verifier", r.stdout)
-        self.b("verify", "pack", ok=True)
+        self.verify()
         req = (self.dir / "verification_request.md").read_text()
         self.assertLess(req.index("- M1: FAIL"), req.index("- S1: PASS"))   # failed tests first
-        self.b("verify", "record", "--by", "v", "--result", "confirmed", "--independent", ok=True)
+        self.b("promote", "independently_checked", ok=True)
         self.b("check", ok=True)
         self.b("gate", "g3", ok=False)                    # no fresh search yet
         with open(self.dir / "novelty.md", "a") as f:
@@ -249,7 +125,8 @@ class Flow(unittest.TestCase):
         self.assertEqual(r.stdout.strip(), "")
         r = self.b("check", ok=False)
         self.assertIn("D1", r.stdout)
-        r = self.b("eval", "--reason", "rerun after amend", "--", sys.executable, "evaluate.py", ok=True)
+        r = self.b("eval", "--reason", "rerun after amend", ok=True)
+        self.judge()
         self.claim(devs="D1: a comment was added. D2: the evaluation was rerun after that.")
         self.b("check", ok=True)
 
@@ -305,21 +182,20 @@ class Flow(unittest.TestCase):
         self.b("check", ok=True)                   # a run without a lens is checked as before
         self.full_lens_line("stuck", at="S6")      # the lens is turned on at the stuck point
         r = self.b("check", ok=False)
-        for s in ("S0", "S1", "G1", "G2", "S2", "S3", "S4", "S5", "S6", "S7", "S9", "D", "A"):
-            self.assertIn("no lens line for %s " % s, r.stdout)
+        for s in ("the root question", "G1", "G2"):
+            self.assertIn("no lens line for %s" % s, r.stdout)
+        self.assertNotIn("no lens line for S2", r.stdout)       # child questions do not repeat it
         self.assertNotIn("no lens line for stuck", r.stdout)
         with open(self.dir / "lens.md", "a") as f:   # a hand-typed row does not count
             f.write("| S0 | typed | 96:1-5 | x | y |\n")
-        self.assertIn("no lens line for S0 ", self.b("check", ok=False).stdout)
-        for s in ("S0", "S1", "G1", "G2", "S2", "S4", "S5", "S6", "S7", "S9", "D", "A"):
+        self.assertIn("no lens line for the root question", self.b("check", ok=False).stdout)
+        for s in ("S0", "G1"):
             self.full_lens_line(s)
-        self.lens("S3", skip="one piece only")
+        self.lens("G2", skip="the scores came from a critic who works without the lens")
         self.b("check", ok=True)
         self.assertIn("lens lines:", self.b("status", ok=True).stdout)
+        self.verify()
         self.claim(status="independently_checked")
-        self.b("verify", "record", "--by", "v", "--result", "confirmed", "--independent", ok=True)
-        self.assertIn("no lens line for S8", self.b("check", ok=False).stdout)
-        self.full_lens_line("S8")
         self.b("check", ok=True)
         with open(self.dir / "novelty.md", "a") as f:
             f.write("| 11 | d | web | fresh search | nothing found | open |\n")
@@ -363,34 +239,34 @@ class Flow(unittest.TestCase):
     def test_pilot_is_capped_and_labelled(self):
         self.b("init", "--mode", "pilot", ok=True)
         (self.dir / "card.md").write_text(CARD)
-        (self.dir / "evaluate.py").write_text("print('ok')\n")
+        (self.dir / "evaluate.py").write_text(ONE_NUMBER)
         self.b("freeze", "--no-sealed", "nothing held out in this toy", ok=True)
-        self.b("eval", "--", sys.executable, "evaluate.py", ok=True)
+        self.b("eval", ok=True)
+        self.b("evidence", "add", "E1", "--source", "out.json#x", ok=True)
         for t in ("S1", "K1", "M1", "P1"):
-            self.b("verdict", t, "pass", ok=True)
-        (self.dir / "claim.md").write_text(CLAIM.format(status="claimed", failed="Nothing failed.", number="some",
-                                                        open="none", devs="D1: no sealed data."))
+            self.b("verdict", t, "pass", "--evidence", "E1", ok=True)
+        self.claim(failed="Nothing failed.", number="some", devs="D1: no sealed data.")
         r = self.b("check", ok=False)
         self.assertIn("method pilot", r.stdout)
-
 
     def test_validation_mode_skips_novelty_gates_but_must_name_its_parent(self):
         self.b("init", "--mode", "validation", "--lens", "none", ok=True)
         (self.dir / "card.md").write_text(CARD)
-        (self.dir / "evaluate.py").write_text("print('ok')\n")
+        (self.dir / "evaluate.py").write_text(ONE_NUMBER)
         self.b("freeze", "--no-sealed", "toy", ok=False)           # a validation run rehearses too
         self.b("dry", "--", sys.executable, "evaluate.py", ok=True)
         self.b("freeze", "--no-sealed", "toy", ok=True)
-        self.b("eval", "--", sys.executable, "evaluate.py", ok=True)
+        self.b("eval", ok=True)
+        self.b("evidence", "add", "E1", "--source", "out.json#x", ok=True)
         for t in ("S1", "K1", "M1", "P1"):
-            self.b("verdict", t, "pass", ok=True)
-        body = CLAIM.format(status="claimed", failed="Nothing failed.", number="some", open="none", devs="D1: no sealed data.")
-        (self.dir / "claim.md").write_text(body)
+            self.b("verdict", t, "pass", "--evidence", "E1", ok=True)
+        words = dict(failed="Nothing failed.", number="some", devs="D1: no sealed data.")
+        self.claim(**words)
         r = self.b("check", ok=False)
         self.assertIn("validation", r.stdout)
-        (self.dir / "claim.md").write_text(body + "\nThis is a validation of the earlier claim.\n")
+        self.claim(**words, more="\nThis is a validation of the earlier claim.\n")
         self.b("check", ok=True)
-        self.b("verify", "record", "--by", "v", "--result", "confirmed", "--independent", ok=True)
+        self.verify()
         r = self.b("gate", "g3", ok=False)                 # no G1 ran, but a search before the claim is still needed
         self.assertIn("no search is logged", r.stdout)
         with open(self.dir / "novelty.md", "a") as f:
@@ -401,13 +277,13 @@ class Flow(unittest.TestCase):
         self.start()
         self.gates()
         self.b("seal", "heldout.json", ok=True)
-        before = (self.dir / "heldout.json").read_bytes()
+        self.assertFalse((self.dir / "heldout.json").exists())
         r = self.b("freeze", ok=False)
         self.assertIn("rehearsal", r.stdout)
         r = self.b("dry", "--", sys.executable, "evaluate.py", ok=False)   # defaults to the sealed file
         self.assertIn("out of reach", r.stdout)
         self.assertFalse((self.dir / "results.json").exists())            # nothing was computed from it
-        self.assertEqual((self.dir / "heldout.json").read_bytes(), before)  # and it is back in place
+        self.assertFalse((self.dir / "heldout.json").exists())             # and it is still in the vault
         self.assertFalse((self.dir / ".burhan" / "held").exists())
         self.b("freeze", ok=False)                                        # a failed rehearsal does not count
         self.dry()
@@ -416,7 +292,7 @@ class Flow(unittest.TestCase):
         self.b("freeze", ok=False)                                        # the script that was rehearsed is not this one
         self.dry()
         self.b("freeze", ok=True)
-        self.b("eval", "--", sys.executable, "evaluate.py", ok=True)
+        self.b("eval", ok=True)
 
     def test_freezing_without_a_rehearsal_is_a_logged_deviation(self):
         self.start()
@@ -428,6 +304,8 @@ class Flow(unittest.TestCase):
 
     def test_a_stale_rehearsal_gives_sealed_files_back(self):
         self.start()
+        p = self.dir / ".burhan" / "state.json"
+        p.write_text(json.dumps({**self.state, "schema": 1}))              # older runs keep sealed files in place
         self.b("seal", "heldout.json", ok=True)
         held = self.dir / ".burhan" / "held"
         held.mkdir()
@@ -481,9 +359,9 @@ class Units(unittest.TestCase):
         self.assertEqual(typed_numbers("3 seeds", strict=True), ["3"])
 
     def test_stats(self):
-        a, b = [1.0, 1.1, 0.9, 1.05], [2.0, 2.1, 1.9, 2.05]
+        a, b = [1.0, 1.1, 0.9, 1.05], [2.0, 2.2, 1.9, 2.1]
         r = stats.compare(a, b, paired=True)
-        self.assertTrue(r["ci_excludes_zero"] and r["diff_exceeds_spread"])
+        self.assertTrue(r["interval"]["excludes_zero"] and r["diff_exceeds_spread"])
         self.assertAlmostEqual(r["smallest_possible_p"], 2 / 16)
         p, min_p = stats.permutation_test([1, 2, 3], [1, 2, 3])
         self.assertEqual(p, 1.0)

@@ -3,7 +3,7 @@
 [![CI](https://github.com/CodeWithJuber/burhankit/actions/workflows/ci.yml/badge.svg)](https://github.com/CodeWithJuber/burhankit/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue.svg)](https://www.python.org/downloads/)
-[![Version 0.1.0](https://img.shields.io/badge/version-0.1.0-teal.svg)](pyproject.toml)
+[![Version 0.2.0](https://img.shields.io/badge/version-0.2.0-teal.svg)](src/burhan/__init__.py)
 
 **A research kit for AI agents that will not claim what it has not proved.**
 
@@ -37,7 +37,7 @@ flowchart TB
     CLI["burhan CLI<br/>Python 3.11+, stdlib only<br/>init, gate, seal, dry, freeze, eval,<br/>evidence, verdict, check, verify"]
     Run["Run folder<br/>card.md, novelty.md, claim.md<br/>evidence.json, .burhan/state.json<br/>.burhan/log.jsonl"]
     Plugin["Claude Code plugin<br/>7 skills, 5 agents, 3 hooks"]
-    Rules["AGENTS.md rules file<br/>17 rules, in every run"]
+    Rules["AGENTS.md rules file<br/>23 rules, in every run"]
     Git["Git + CI<br/>pre-commit hook, burhan check"]
     Verifier["Independent verifier<br/>separate context or person<br/>failures first"]
 
@@ -56,11 +56,11 @@ flowchart TB
 
 | Layer | What it is | Where it lives |
 | --- | --- | --- |
-| Method | The Universal Research Algorithm v2.4: 11 states, 3 gates, 17 rules | [docs/algorithm.md](docs/algorithm.md), [docs/rules.md](docs/rules.md) |
-| CLI | `burhan` — one small Python tool, standard library only. No model, no network, no account | `src/burhan/cli.py`, `src/burhan/stats.py` |
+| Method | The Universal Research Algorithm v2.4: 11 states, 3 gates, 23 rules | [docs/algorithm.md](docs/algorithm.md), [docs/rules.md](docs/rules.md) |
+| CLI | `burhan` — one small Python tool, standard library only. No model, no network, no account | `src/burhan/` |
 | Run folder | Every state writes a file, so a new agent can resume from the files alone. If it is not in the files, it did not happen | `card.md`, `novelty.md`, `claim.md`, `evidence.json`, `.burhan/` |
 | Plugin | Skills, agents and hooks for Claude Code | `skills/`, `agents/`, `hooks/` |
-| Rules file | The 17 rules as plain text, dropped into every run | `src/burhan/templates/AGENTS.md` |
+| Rules file | The 23 rules as plain text, dropped into every run | `src/burhan/templates/AGENTS.md` |
 | Enforcement | Hooks block accidents in Claude Code; `burhan check` catches them everywhere else; the independent verifier is the real defence | `hooks/hooks.json`, `hooks/git/pre-commit` |
 
 ## The research flow — URA v2.4
@@ -131,7 +131,7 @@ same failure class appears twice or the steps run out.
 | S10 Hand off | Have I returned the trust? | The run folder, resumable by a new agent |
 
 Full algorithm, with the adjust-by-signed-steps procedure and the eight verify checks:
-[docs/algorithm.md](docs/algorithm.md). The 17 rules: [docs/rules.md](docs/rules.md).
+[docs/algorithm.md](docs/algorithm.md). The 23 rules: [docs/rules.md](docs/rules.md).
 
 ## What it enforces
 
@@ -139,14 +139,17 @@ Full algorithm, with the adjust-by-signed-steps procedure and the eight verify c
 | --- | --- |
 | A number that was never measured | Numbers reach a claim only through a ledger that reads them from result files. Typed numbers fail the check |
 | A test written after the result | The problem card and the evaluation are frozen and hashed first |
-| Peeking at test data | Held-out data is sealed. A hook blocks the agent from opening it before the frozen evaluation, which runs once |
+| Peeking at test data | Held-out data moves into a vault until the frozen evaluation, which runs once. A hook blocks the agent from opening the vault. This stops accidents and shortcuts, not someone with a shell who means to |
 | An assumption that became a fact | Assumptions are logged. An unresolved one caps the claim at conjecture |
 | A failed test argued away | Failed tests are reported first, by id. A fired kill test stands |
 | Self-graded work | Status cannot rise above `claimed` without an independent verifier, who gets the failures first |
+| A verdict that outlived its evidence | A verdict and a verification go stale when the result, the frozen files or the claim change, and the check fails until they are done again |
+| A status typed by hand | `burhan promote` checks the proof of a level. The top levels need a person's recorded approval |
+| The same idea tested twice under two names | Hypotheses are recorded and linked to their tests. A close one is refused until you say why both are needed |
 | An invented reference | Every cited link must be logged as opened |
 | "It is new" with no search | A novelty gate needs logged searches, and repeats before the claim |
 
-Seventeen rules in all: [docs/rules.md](docs/rules.md). The method behind them:
+Twenty-two rules in all: [docs/rules.md](docs/rules.md). The method behind them:
 [docs/algorithm.md](docs/algorithm.md). How each rule was earned from a real mistake:
 [docs/lessons.md](docs/lessons.md).
 
@@ -157,7 +160,8 @@ Seventeen rules in all: [docs/rules.md](docs/rules.md). The method behind them:
   five agents (verifier, critic, librarian, generator, lens reader) and three hooks.
 - **`AGENTS.md` rules file**: dropped into every run, read by any agent that supports it.
 - **Templates**: problem card, novelty log, claim, lens log.
-- **Small-sample statistics**: bootstrap interval, permutation test, Holm correction.
+- **Small-sample statistics**: t and bootstrap intervals, permutation and McNemar tests, Wilson
+  interval, an interval over seeds and items, Holm correction.
 - **A worked example** that passes its own checks, including a guard test that failed.
 
 ## Quick start
@@ -182,25 +186,31 @@ burhan gate g2 --scores 1,2,1,2,2 --by critic       # is it worth it?
 burhan assume add "the two groups were sampled the same way"
 
 # 3. Write the tests on the card BEFORE any held-out result. Then lock everything.
+#    The card also holds the one evaluation command, here: python evaluate.py
+burhan hypothesis add "the new method has a lower error"    # optional
+burhan link S1 tests H1
 burhan seal data/heldout.json
 burhan dry -- python evaluate.py data/dev.json      # rehearse on development data
 burhan freeze
 
 # 4. Open the held-out data once, through the frozen evaluation.
-burhan eval -- python evaluate.py
+burhan eval                                         # runs the command on the card
 burhan evidence add E1 --source results.json#model.error
 burhan evidence add E2 --source results.json#baseline.error
 burhan evidence add E3 --expr "100 * (1 - E1 / E2)"
 burhan verdict S1 pass --evidence E3
 burhan verdict M1 fail --evidence E4               # a failure is a result
 
-# 5. Write claim.md with {{E3:.1f}} placeholders, failures first.
+# 5. Write claim.md with {{E3:.1f}} placeholders. End each statement with [tests: S1].
+burhan failures                                     # writes the failed tests first
 burhan check                                        # every machine-checkable rule
+burhan promote claimed                              # writes the status, once it is earned
 burhan render                                       # claim.rendered.md with provenance
 
 # 6. Independent verification, then the last gate.
 burhan verify pack
-burhan verify record --by verifier --result partly --independent --report report.md
+burhan verify record --by verifier --result confirmed --independent --report report.md
+burhan promote machine_checked
 burhan gate g3
 ```
 
@@ -229,7 +239,7 @@ Follow the Burhan research method for this whole chat.
 
 Then work in the chat the same way: frame the problem, map prior work, test, report
 failures first, bound the claim. For a full run, paste the rules file
-(`src/burhan/templates/AGENTS.md` in this repo) or the 17 rules in
+(`src/burhan/templates/AGENTS.md` in this repo) or the 23 rules in
 [docs/rules.md](docs/rules.md) into the chat as context.
 
 Honest limit: in a chat there are no hooks and no sealed data. The method is followed
@@ -281,7 +291,8 @@ More: [docs/integrations.md](docs/integrations.md), [docs/cli.md](docs/cli.md).
 [examples/median-of-means](examples/median-of-means) asks whether a robust estimator beats the
 plain mean. Its success test passed, its kill test did not fire, and its must-not-move test
 failed, so the claim opens with the failure. Every number in the claim is read from
-`results.json` by the ledger. `burhan check` passes on it in CI.
+`results.json` by the ledger. A separate agent verified it, and its report, with the problems that
+remain, is in the folder. `burhan check` passes on it in CI.
 
 ## The lens
 
@@ -301,10 +312,13 @@ a test. A run can turn it off with `--lens none`; the gates and tests are identi
   the reader's.
 - A novelty gate cannot prove novelty. It can only show how hard you looked.
 - Verification by another AI agent is not peer review. The status ladder keeps them apart.
-- The typed-number check looks for decimals and percentages. `--strict-numbers` flags every
-  number.
-- Version 0.1. The CLI is covered by tests, the plugin passes `claude plugin validate`, and the
-  hooks were tested against the documented hook input. It has had little use in the wild yet.
+- The typed-number check finds digits, not number words such as "three times".
+- The records show changes, but someone with a shell who rewrites the state and the log together leaves
+  no trace.
+- The limits on child runs (three levels, eight questions) are a choice, not a measured optimum.
+- Version 0.2. The CLI is covered by tests on Linux, macOS and Windows, the plugin passes
+  `claude plugin validate`, and the hooks were tested against the documented hook input. It has had
+  little use in the wild yet.
 
 ## Contributing
 

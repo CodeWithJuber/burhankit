@@ -2,14 +2,16 @@
 
 Status: draft
 <!-- draft | claimed | machine_checked | independently_checked | human_explained | peer_reviewed | accepted
-Measured numbers are never typed. Add them to evidence.json and write {{E1}} or {{E1:.1f}} here.
-`burhan check` must pass before the status rises above draft. -->
+Do not type a status: `burhan promote LEVEL` checks its proof and writes the line above.
+Measured numbers are never typed. Add them to evidence.json and write {{E1}} or {{E1:.1f}} here. -->
 
 ## What failed
-<!-- Every failed test and fired kill test, by id, before anything else. "Nothing failed" only if true. -->
+<!-- `burhan failures` writes one line here for every failed test and fired kill test, and nothing else
+belongs here. Say why a test failed, with its numbers, under Inference. -->
 
 ## Claim
-<!-- One bounded statement. -->
+<!-- One bounded statement. End every paragraph and list item here and under Measured with the tests it
+rests on, like [tests: S1, K1]. A test that failed, has no verdict or is out of date cannot carry one. -->
 
 ## Scope
 <!-- The conditions tested. The claim reaches no further. -->
@@ -20,7 +22,7 @@ Measured numbers are never typed. Add them to evidence.json and write {{E1}} or 
 <!-- Known before this run, with sources you opened. -->
 
 ### Measured
-<!-- What this run measured, through the ledger. -->
+<!-- What this run measured, through the ledger. [tests: ...] at the end of each statement, as above. -->
 
 ### Inference
 <!-- What follows by reasoning from the two layers above. -->

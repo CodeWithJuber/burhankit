@@ -155,6 +155,18 @@ moving in small, signed, recorded steps. They are not a physical quantity.
   direction is wrong; halving and the planned jump come from the URA document.
 - When stuck, and the run has a lens, record `burhan lens stuck --at STATE` before recursing.
 
+## R: recurse inside limits
+
+`burhan child start "QUESTION" --for S1` gives the stuck part a run of its own, with its own card, sealed data,
+evaluation and claim. The root run holds the limits for the whole tree: three levels, eight questions and, when
+set, a number of hours. A child gets half of the time that is left. A question that is close to one already asked
+in the tree is refused.
+
+At a limit, answer with what is known, weaken the claim, or park the question. Only a person raises a limit.
+
+What a child finds comes back as reported material. It passes no test of its parent, and the parent evaluates
+again. Details: [cli.md](cli.md#child-runs).
+
 Evidence behind this rule: halving and the planned jump came from a toy test in the source
 document (two-variable functions, 1,000 starts). It shows the logic of the rule, not how often
 it works in real research, and its script is not in this repository.

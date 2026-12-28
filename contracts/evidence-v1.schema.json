@@ -1,0 +1,171 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/CodeWithJuber/burhankit/blob/main/contracts/evidence-v1.schema.json",
+  "title": "Evidence statement, version 1",
+  "description": "One in-toto Statement v1 that carries a question, what was found about it, and how far that has been checked. BurhanKit and Mizan Mind both use it.",
+  "$comment": "Read the file as strict JSON first: UTF-8, no NaN or Infinity, no repeated key, at most 1000000 bytes. A schema cannot say that ids are unique, only that no entry is repeated in full. The checkers in both repositories also refuse two entries with the same id and different content.",
+  "type": "object",
+  "required": ["_type", "subject", "predicateType", "predicate"],
+  "additionalProperties": false,
+  "properties": {
+    "_type": {"const": "https://in-toto.io/Statement/v1"},
+    "subject": {
+      "description": "The files the statement is about, with their hashes.",
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 200,
+      "uniqueItems": true,
+      "items": {
+        "type": "object",
+        "required": ["name", "digest"],
+        "additionalProperties": false,
+        "properties": {
+          "name": {"$ref": "#/$defs/file"},
+          "digest": {
+            "type": "object",
+            "required": ["sha256"],
+            "additionalProperties": false,
+            "properties": {"sha256": {"$ref": "#/$defs/sha256"}}
+          }
+        }
+      }
+    },
+    "predicateType": {"const": "https://github.com/CodeWithJuber/burhankit/blob/main/docs/evidence-v1.md"},
+    "predicate": {"$ref": "#/$defs/predicate"}
+  },
+  "$defs": {
+    "predicate": {
+      "type": "object",
+      "required": ["producer", "created", "kind", "standing", "question", "claim", "tests", "evidence", "limits", "data"],
+      "additionalProperties": false,
+      "properties": {
+        "producer": {
+          "type": "object",
+          "required": ["name", "version"],
+          "additionalProperties": false,
+          "properties": {
+            "name": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,63}$(?!\\n)"},
+            "version": {"type": "string", "pattern": "^[0-9A-Za-z][0-9A-Za-z.+-]{0,63}$(?!\\n)"}
+          }
+        },
+        "created": {
+          "type": "string",
+          "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]Z$(?!\\n)"
+        },
+        "kind": {"enum": ["handoff", "replay", "evaluation", "receipt", "review"]},
+        "standing": {"enum": ["reported", "observed", "verified"]},
+        "question": {"$ref": "#/$defs/words"},
+        "claim": {"description": "Empty when nothing is claimed.", "$ref": "#/$defs/text"},
+        "tests": {
+          "type": "array",
+          "maxItems": 200,
+          "uniqueItems": true,
+          "items": {
+            "type": "object",
+            "required": ["id", "text", "verdict"],
+            "additionalProperties": false,
+            "properties": {
+              "id": {"$ref": "#/$defs/id"},
+              "text": {"$ref": "#/$defs/words"},
+              "verdict": {"enum": ["pass", "fail", "unknown"]}
+            }
+          }
+        },
+        "evidence": {
+          "type": "array",
+          "maxItems": 500,
+          "uniqueItems": true,
+          "items": {
+            "type": "object",
+            "required": ["id", "source", "sha256", "locator", "note"],
+            "additionalProperties": false,
+            "properties": {
+              "id": {"$ref": "#/$defs/id"},
+              "source": {"anyOf": [{"$ref": "#/$defs/file"}, {"$ref": "#/$defs/link"}]},
+              "sha256": {"anyOf": [{"$ref": "#/$defs/sha256"}, {"type": "null"}]},
+              "locator": {"anyOf": [{"$ref": "#/$defs/words"}, {"type": "null"}]},
+              "note": {"anyOf": [{"$ref": "#/$defs/words"}, {"type": "null"}]}
+            }
+          }
+        },
+        "limits": {
+          "description": "What is not shown, not checked or known to be wrong.",
+          "type": "array",
+          "maxItems": 200,
+          "items": {"$ref": "#/$defs/words"}
+        },
+        "data": {
+          "description": "Anything else the producer adds. A reader may show it and must not rely on it.",
+          "type": "object",
+          "maxProperties": 1000,
+          "propertyNames": {"$ref": "#/$defs/text"},
+          "additionalProperties": {"$ref": "#/$defs/data3"}
+        }
+      },
+      "allOf": [
+        {
+          "$comment": "Only BurhanKit runs evaluations, so any other producer can only report.",
+          "if": {"required": ["producer"], "properties": {"producer": {"required": ["name"], "properties": {"name": {"const": "burhankit"}}}}},
+          "else": {"properties": {"standing": {"const": "reported"}}}
+        },
+        {
+          "if": {"properties": {"kind": {"enum": ["handoff", "replay", "review"]}}},
+          "then": {"properties": {"standing": {"const": "reported"}}}
+        },
+        {
+          "if": {"properties": {"standing": {"const": "verified"}}},
+          "then": {"properties": {"kind": {"const": "evaluation"}}}
+        }
+      ]
+    },
+    "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$(?!\\n)"},
+    "id": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$(?!\\n)"},
+    "text": {
+      "description": "Text without control characters, except tab and newline.",
+      "type": "string",
+      "maxLength": 4000,
+      "pattern": "^[^\\u0000-\\u0008\\u000b-\\u001f\\u007f-\\u009f\\ud800-\\udfff]*$"
+    },
+    "words": {"allOf": [{"$ref": "#/$defs/text"}, {"pattern": "[^ \\t\\n]"}]},
+    "file": {
+      "description": "A name below the producer's folder: forward slashes, no leading slash, no . or .. part, no empty part, no backslash, no colon, not starting with ~.",
+      "type": "string",
+      "maxLength": 1000,
+      "pattern": "^(?!~)(?!\\.{1,2}(/|$))(?![^\\\\]*/\\.{0,2}(/|$))[^/\\\\:\\u0000-\\u001f\\u007f-\\u009f\\ud800-\\udfff][^\\\\:\\u0000-\\u001f\\u007f-\\u009f\\ud800-\\udfff]*$(?!\\n)"
+    },
+    "link": {
+      "description": "A web address in ASCII, with other characters percent-encoded.",
+      "type": "string",
+      "maxLength": 2000,
+      "pattern": "^https?://[A-Za-z0-9][!#-;=?-\\[\\]_a-z~]*$(?!\\n)"
+    },
+    "scalar": {
+      "anyOf": [
+        {"type": ["boolean", "null"]},
+        {"type": "number", "minimum": -1e300, "maximum": 1e300},
+        {"$ref": "#/$defs/text"}
+      ]
+    },
+    "data1": {
+      "anyOf": [
+        {"$ref": "#/$defs/scalar"},
+        {"type": "array", "maxItems": 1000, "items": {"$ref": "#/$defs/scalar"}},
+        {"type": "object", "maxProperties": 1000, "propertyNames": {"$ref": "#/$defs/text"}, "additionalProperties": {"$ref": "#/$defs/scalar"}}
+      ]
+    },
+    "data2": {
+      "anyOf": [
+        {"$ref": "#/$defs/scalar"},
+        {"type": "array", "maxItems": 1000, "items": {"$ref": "#/$defs/data1"}},
+        {"type": "object", "maxProperties": 1000, "propertyNames": {"$ref": "#/$defs/text"}, "additionalProperties": {"$ref": "#/$defs/data1"}}
+      ]
+    },
+    "data3": {
+      "anyOf": [
+        {"$ref": "#/$defs/scalar"},
+        {"type": "array", "maxItems": 1000, "items": {"$ref": "#/$defs/data2"}},
+        {"type": "object", "maxProperties": 1000, "propertyNames": {"$ref": "#/$defs/text"}, "additionalProperties": {"$ref": "#/$defs/data2"}}
+      ]
+    }
+  }
+}

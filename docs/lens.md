@@ -1,17 +1,20 @@
 # The lens
 
-A lens is a layer that is on by default and can be turned off. At every state it asks one question that is about conduct, not
+A lens is a layer that is on by default and can be turned off. It has one question for every state, about conduct, not
 technique: why this problem, who already knows, where is the proof, am I claiming more than I
 know. The questions stand on their own and are listed in [algorithm.md](algorithm.md). A lens
 ties each question to a text the researcher holds to, and keeps a one-line log of what the
 question changed.
 
 The lens never decides a test or a gate. A run with a lens must record that the lens was
-used: `burhan check` asks for a lens line (or a written reason to skip it) at every state the
-run has reached, and for a stuck point whenever a test failed. A run started with `--lens none`
+used: `burhan check` asks for a lens line (or a full sentence that says why it was skipped) at the
+root question (S0 or S1), at each gate the run has passed, and for a stuck point whenever a test
+failed or a `jump` was made. Child questions do not repeat it: that made eleven or more lines for one run, and a line written
+only to pass a check changes nothing. At any other state a line is welcome. A run started with `--lens none`
 is checked without these lines, and `burhan lens` can turn the lens on at any state, for example
 the first time the work is stuck. The check sees that a line was recorded, with a passage, a
-named source and an action; it cannot see whether the text was fetched, so that stays a rule
+named source and an action, and that the reference exists: `2:300` is refused, because surah 2 has
+286 verses. It cannot see whether the text was fetched, so that stays a rule
 for the agent.
 
 ## The Quranic lens
@@ -36,7 +39,7 @@ translation renders "Produce your evidence, if you are telling the truth."
 
 ### The procedure
 
-The lens is called at the start of every state, and again whenever the work is stuck, at any
+The lens is called at the root question and at each gate, and again whenever the work is stuck, at any
 state, before the stuck part becomes its own run. In the lens log, write the state, or
 `stuck at <state>`.
 

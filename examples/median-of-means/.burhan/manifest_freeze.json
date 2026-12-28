@@ -1,0 +1,62 @@
+[
+ {
+  "file": "AGENTS.md",
+  "bytes": 7258,
+  "modified": "2026-12-28T01:15:17Z"
+ },
+ {
+  "file": "card.md",
+  "bytes": 2828,
+  "modified": "2026-12-28T01:15:26Z"
+ },
+ {
+  "file": "claim.md",
+  "bytes": 1488,
+  "modified": "2026-12-28T01:15:17Z"
+ },
+ {
+  "file": "estimators.py",
+  "bytes": 494,
+  "modified": "2026-12-28T01:15:17Z"
+ },
+ {
+  "file": "evaluate.py",
+  "bytes": 1106,
+  "modified": "2026-12-28T01:15:17Z"
+ },
+ {
+  "file": "evidence.json",
+  "bytes": 3,
+  "modified": "2026-12-28T01:15:17Z"
+ },
+ {
+  "file": "explore.py",
+  "bytes": 584,
+  "modified": "2026-12-28T01:15:17Z"
+ },
+ {
+  "file": "make_data.py",
+  "bytes": 769,
+  "modified": "2026-12-28T01:15:17Z"
+ },
+ {
+  "file": "novelty.md",
+  "bytes": 605,
+  "modified": "2026-12-28T01:15:17Z"
+ },
+ {
+  "file": "results.json",
+  "bytes": 681,
+  "modified": "2026-12-28T01:15:26Z"
+ },
+ {
+  "file": "data/dev.json",
+  "bytes": 168844,
+  "modified": "2026-12-28T01:15:17Z"
+ },
+ {
+  "file": "data/heldout.json.sealed",
+  "bytes": 380,
+  "modified": "2026-12-28T01:15:26Z"
+ }
+]

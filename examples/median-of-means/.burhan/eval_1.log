@@ -1,2 +1,2 @@
-heavy {'mean_error': 0.7724, 'mom_error': 0.249, 'fold_mean_error': [0.83448832, 0.7761224400000001, 0.77331632, 0.705605], 'fold_mom_error': [0.2222108, 0.2743266, 0.2711794, 0.2281428], 'folds_where_mom_is_better': 4}
-gauss {'mean_error': 0.1226, 'mom_error': 0.1385, 'fold_mean_error': [0.12110992, 0.11569944, 0.10982051999999999, 0.14362348], 'fold_mom_error': [0.1249948, 0.1327112, 0.1248202, 0.1715314], 'folds_where_mom_is_better': 0}
+heavy {'mean_error': 0.7779, 'mom_error': 0.2547, 'fold_mean_error': [0.78694064, 0.73515608, 0.67939752, 0.9100546], 'fold_mom_error': [0.21197880000000002, 0.32032960000000005, 0.2329276, 0.25368999999999997], 'folds_where_mom_is_better': 4}
+gauss {'mean_error': 0.1167, 'mom_error': 0.1369, 'fold_mean_error': [0.11497524, 0.1200614, 0.11772476, 0.11393496], 'fold_mom_error': [0.1309328, 0.12733919999999999, 0.1386778, 0.15073499999999998], 'folds_where_mom_is_better': 0}

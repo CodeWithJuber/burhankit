@@ -1,0 +1,56 @@
+{
+ "_type": "https://in-toto.io/Statement/v1",
+ "subject": [
+  {
+   "name": "question.json",
+   "digest": {
+    "sha256": "4df923457ba00e81dd2c210905a51ba82b267be5e0f85db9c229059f58a3961d"
+   }
+  }
+ ],
+ "predicateType": "https://github.com/CodeWithJuber/burhankit/blob/main/docs/evidence-v1.md",
+ "predicate": {
+  "producer": {
+   "name": "mizan-mind",
+   "version": "0.3.0"
+  },
+  "created": "2026-01-31T09:30:00Z",
+  "kind": "handoff",
+  "standing": "reported",
+  "question": "هل الطريقة الثانية أدق؟ (Is the second method more accurate?)",
+  "claim": "The second method is better on long inputs.",
+  "tests": [
+   {
+    "id": "T1",
+    "text": "Compare both on inputs nobody has used.",
+    "verdict": "unknown"
+   }
+  ],
+  "evidence": [
+   {
+    "id": "F1",
+    "source": "https://example.org/paper?id=7#table-2",
+    "sha256": null,
+    "locator": "table 2",
+    "note": "One earlier comparison, on short inputs."
+   },
+   {
+    "id": "F2",
+    "source": "notes/first look.md",
+    "sha256": "b98f2794661ea515e08eb56d7893a253fa5d0a4e94d5107720da369ed062fd0b",
+    "locator": null,
+    "note": null
+   }
+  ],
+  "limits": [
+   "Reported by a person. Nothing was run or checked.",
+   "Long inputs are untested."
+  ],
+  "data": {
+   "signals": [
+    "original",
+    "disputed"
+   ]
+  }
+ }
+}

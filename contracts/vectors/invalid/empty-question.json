@@ -1,0 +1,29 @@
+{
+ "_type": "https://in-toto.io/Statement/v1",
+ "subject": [
+  {
+   "name": "question.json",
+   "digest": {
+    "sha256": "4df923457ba00e81dd2c210905a51ba82b267be5e0f85db9c229059f58a3961d"
+   }
+  }
+ ],
+ "predicateType": "https://github.com/CodeWithJuber/burhankit/blob/main/docs/evidence-v1.md",
+ "predicate": {
+  "producer": {
+   "name": "mizan-mind",
+   "version": "0.3.0"
+  },
+  "created": "2026-01-31T09:30:00Z",
+  "kind": "handoff",
+  "standing": "reported",
+  "question": " \n",
+  "claim": "",
+  "tests": [],
+  "evidence": [],
+  "limits": [
+   "Reported by a person. Nothing was run or checked."
+  ],
+  "data": {}
+ }
+}
