@@ -213,6 +213,17 @@ class Closed(VaultCase):
         blob.unlink()
         self.assertIn("missing", " ".join(sealed.problems(self.run_object())))
 
+    def test_without_the_data_only_a_missing_vault_copy_is_passed_over(self):
+        self.seal()
+        self.blob().chmod(0o600)
+        self.blob().write_bytes(b"other")
+        self.assertIn("vault copy of data/test.csv is damaged", self.b("check", "--without-data", ok=False).stdout)
+        self.blob().unlink()
+        self.assertIn("vault copy of data/test.csv is missing", self.b("check", ok=False).stdout)
+        said = self.b("check", "--without-data", ok=False).stdout
+        self.assertNotIn("vault copy", said)
+        self.assertIn("data/test.csv is not here, so it was not checked", said)
+
     def test_large_files_are_streamed(self):
         big = self.dir / "big.bin"
         with open(big, "wb") as f:
@@ -363,18 +374,6 @@ class WithoutTheData(NewRun):
         self.assertIn("burhan unseal --restore", self.b("check", "--without-data", ok=False).stdout)
         (self.dir / "heldout.json").write_bytes(kept)
         self.b("check", "--without-data", ok=True)
-
-    def test_before_the_evaluation_a_damaged_vault_copy_is_still_an_error(self):
-        (self.dir / "heldout.json").unlink()
-        self.edit_state(evals=[])
-        self.assertNotIn("vault copy", self.b("check", "--without-data", ok=False).stdout)
-        blob = self.dir / ".burhan" / "vault" / self.state["vault"]["heldout.json"]["blob"]
-        blob.chmod(0o600)
-        blob.write_bytes(b"other")
-        self.assertIn("vault copy of heldout.json is damaged", self.b("check", "--without-data", ok=False).stdout)
-        blob.unlink()
-        self.assertIn("vault copy of heldout.json is missing", self.b("check", ok=False).stdout)
-        self.assertNotIn("vault copy", self.b("check", "--without-data", ok=False).stdout)
 
 
 class Rehearsing(VaultCase):
