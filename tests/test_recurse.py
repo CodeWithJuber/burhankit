@@ -6,7 +6,7 @@ import subprocess
 import sys
 import tempfile
 
-from helpers import CARD, ROOT, RunCase
+from helpers import CARD, ROOT
 from schema2 import NewRun
 from test_review import record
 
@@ -537,3 +537,33 @@ class NextStep(Tree):
             self.says("the kill test K1 fired, so this question is refuted")
             self.edit_state(verdicts={}, parent={**self.state["parent"], "until": "2026-01-01T00:00:00Z"})
             self.says("the time for this question was up at 2026-01-01T00:00:00Z")
+
+
+class Vaults(Tree):
+    """A path into a vault can stand inside code, where no command names a file of this run."""
+
+    def test_code_in_the_child_that_names_the_parents_vault_is_refused(self):
+        self.start()
+        self.gates()
+        self.b("seal", "heldout.json", ok=True)
+        self.b("child", "start", QUESTION, ok=True)
+        home = self.dir
+        blob = next((home / ".burhan" / "vault").glob("*.gz"))
+        with self.within("Q1"):
+            for cmd in ("python3 -c \"import gzip; print(gzip.open('%s').read())\"" % blob,
+                        "python3 -c \"import gzip; print(gzip.open('../../.burhan/vault/%s').read())\"" % blob.name):
+                self.assertIn("sealed", self.refuse("Bash", command=cmd), cmd)
+            self.assertEqual(self.refuse("Bash", command="python3 evaluate.py").strip(), "")
+            (self.dir / "heldout.json").write_text("{}")        # the child's own file of the same name
+            self.assertEqual(self.refuse("Bash", command="cat heldout.json").strip(), "")
+            self.assertEqual(self.refuse("Read", file_path="heldout.json").strip(), "")
+
+    def test_a_copy_of_an_evaluated_parent_does_not_take_the_childs_vault_along(self):
+        self.to_verdicts()
+        self.b("child", "start", QUESTION, ok=True)
+        with self.within("Q1"):
+            (self.dir / "heldout.json").write_text('{"a": 1}')
+            self.b("seal", "heldout.json", ok=True)
+        for cmd in ("cp -r . /tmp/copy", "tar cf x.tar ."):
+            self.assertIn("sealed", self.refuse("Bash", command=cmd), cmd)
+        self.assertEqual(self.refuse("Bash", command="cat results.json").strip(), "")

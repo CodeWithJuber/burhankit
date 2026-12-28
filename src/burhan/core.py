@@ -24,7 +24,8 @@ STATUS_LADDER = ["draft", "claimed", "machine_checked", "independently_checked",
 TYPES = {"empirical": "SKM", "analysis": "SKM", "build": "SKM", "math": "SK", "review": "SK"}
 WRITE_TOOLS = {"Edit", "Write", "MultiEdit", "NotebookEdit"}
 RULES_HEADING = "# Research rules for AI agents (Burhan)"
-SKIP = {STATE_DIR, ".git", "__pycache__"}      # never counted as files of the research itself
+CHILD_DIR = "child_runs"    # runs of their own: no list of the parent's files holds a child's file
+SKIP = {STATE_DIR, CHILD_DIR, ".git", "__pycache__"}      # never counted as files of the research itself
 TEST_RE = re.compile(r"^\s*[-*]\s*\**([SKMP]\d+)\**\s*[:.)]\s*(.+)$")
 
 
@@ -121,8 +122,16 @@ def sections(text):
 class FolderLock:
     """An advisory lock on a folder. The system drops it when its holder dies, so it can never go stale."""
 
+    held = set()
+
     def __init__(self, path):
         self.path, self.fd = Path(path), None
+
+    @classmethod
+    def drop_all(cls):
+        """For a caller that goes on after a command, such as a test: Windows cannot delete a file that is open."""
+        for lock in list(cls.held):
+            lock.drop()
 
     def take(self, wait=True):
         """Returns False when another process holds the lock and wait is off."""
@@ -134,6 +143,7 @@ class FolderLock:
                 else:
                     msvcrt.locking(fd, msvcrt.LK_LOCK if wait else msvcrt.LK_NBLCK, 1)
                 self.fd = fd
+                self.held.add(self)
                 return True
             except OSError:
                 if not wait:
@@ -150,6 +160,7 @@ class FolderLock:
                 fcntl.flock(self.fd, fcntl.LOCK_UN)     # also frees it for a child that inherited it
             os.close(self.fd)
             self.fd = None
+            self.held.discard(self)
 
 
 class Run:
@@ -160,7 +171,7 @@ class Run:
         self.reload()
 
     def reload(self):
-        self.state = json.loads(self.path.read_text())
+        self.state = json.loads(self.path.read_text(encoding="utf-8"))
 
     def pause(self):
         """Let other burhan commands write to the run while a long command works."""
@@ -176,7 +187,7 @@ class Run:
 
     def _write(self, state):
         tmp = self.path.with_suffix(".tmp")
-        tmp.write_text(json.dumps(state, indent=1, sort_keys=True) + "\n")
+        tmp.write_text(json.dumps(state, indent=1, sort_keys=True) + "\n", encoding="utf-8")
         tmp.replace(self.path)
 
     def log(self, event, **data):
@@ -191,10 +202,10 @@ class Run:
         else:
             prev, n = _before_chain(lines), len(lines)
         line = json.dumps({"time": now(), "event": event, **data, "prev": prev})
-        with open(path, "a", newline="\n") as f:
+        with open(path, "a", newline="\n", encoding="utf-8") as f:
             f.write(line + "\n")
         self.state["log"] = {"head": _line_sha(line.encode()), "lines": n + 1}
-        self._write({**json.loads(self.path.read_text()), "log": self.state["log"]})    # only the hash: the rest is the caller's to save
+        self._write({**json.loads(self.path.read_text(encoding="utf-8")), "log": self.state["log"]})    # only the hash: the rest is the caller's to save
 
     def rel(self, p):
         try:
@@ -272,7 +283,7 @@ def rules_file(run):
     """The file that really holds the research rules: a project may have had its own AGENTS.md."""
     for name in ("AGENTS.burhan.md", "AGENTS.md"):
         p = run.root / name
-        if p.is_file() and RULES_HEADING in p.read_text(errors="replace"):
+        if p.is_file() and RULES_HEADING in p.read_text(encoding="utf-8", errors="replace"):
             return name
     return str(TEMPLATES / "AGENTS.md")
 
@@ -286,7 +297,7 @@ def get_run(args):
         run = Run(root)
     except ValueError as e:
         die("%s cannot be read: %s" % (root / STATE_DIR / "state.json", e))
-    run.resume()    # one command at a time; the lock is dropped when the process ends
+    run.resume()    # one command at a time; the lock is dropped when the command ends
     if sealed._held_dir(run).is_dir():
         rehearsal = sealed._rehearsal_lock(run)
         if rehearsal.take(wait=False):     # nobody is rehearsing: a rehearsal died
@@ -424,7 +435,7 @@ def novelty_rows(run):
     p = run.root / "novelty.md"
     if not p.is_file():
         return []
-    rows = [l for l in strip_comments(p.read_text()).splitlines() if l.strip().startswith("|")]
+    rows = [l for l in strip_comments(p.read_text(encoding="utf-8")).splitlines() if l.strip().startswith("|")]
     data = rows[2:] if len(rows) >= 2 else []
     return [r for r in data if len([c for c in r.strip().strip("|").split("|") if c.strip()]) >= 4]
 

@@ -68,7 +68,7 @@ def _store(run, path):
     """Put a compressed copy of a file in the vault and check it. Returns the hash and the vault entry."""
     vault = _vault(run)
     vault.mkdir(mode=0o700, exist_ok=True)
-    (vault / ".gitignore").write_text("*\n")     # data you keep out of git must not get in through its sealed copy
+    (vault / ".gitignore").write_text("*\n", encoding="utf-8")     # data you keep out of git must not get in through its sealed copy
     new, before, h = vault / "new.tmp", path.stat(), hashlib.sha256()
     new.unlink(missing_ok=True)
     try:
@@ -153,7 +153,7 @@ def _write_note(run, rel):
                     "`burhan eval` puts it back here just before the frozen evaluation runs, and it stays.\n"
                     "Until then nobody should look at it: a test shaped by its own answers shows nothing.\n"
                     % (NOTE, rel, run.state["vault"][rel]["size"], run.state["sealed"][rel],
-                       run.state["seal_times"][rel]["sealed"]))
+                       run.state["seal_times"][rel]["sealed"]), encoding="utf-8")
 
 
 def _problem(run, rel):
@@ -290,7 +290,7 @@ def _to_seal(run, given):
     if rel is None or not ((run.root / rel).is_file() or rel in run.state.get("vault", {})):
         die("not a file inside the run folder: %s" % given)
     card = run.root / "card.md"
-    plan = ["card.md", *(run.state.get("freeze") or {}).get("files", {}), *(frozen_list(card.read_text()) if card.is_file() else [])]
+    plan = ["card.md", *(run.state.get("freeze") or {}).get("files", {}), *(frozen_list(card.read_text(encoding="utf-8")) if card.is_file() else [])]
     if rel.startswith(STATE_DIR + "/") or rel in plan:
         die("%s belongs to the run's plan or record, so it cannot be sealed as data" % rel)
     return rel
@@ -444,7 +444,7 @@ def cmd_dry(args):
         cmd = cmd[1:]
     if not cmd:
         die("usage: burhan dry -- <the evaluation command, pointed at development data>")
-    card = (run.root / "card.md").read_text()
+    card = (run.root / "card.md").read_text(encoding="utf-8")
     files = [f for f in frozen_list(card) if (run.root / f).is_file()]
     if not files:
         die("name the evaluation script under 'Frozen files' on the card first")
@@ -470,7 +470,7 @@ def cmd_dry(args):
     run.pause()
     try:
         # the child inherits the lock: if this process is killed, the files stay hidden until the child ends
-        proc = subprocess.run(cmd, cwd=run.root, capture_output=True, text=True, errors="replace",
+        proc = subprocess.run(cmd, cwd=run.root, capture_output=True, encoding="utf-8", errors="replace",
                               **rehearsal.for_child())
     finally:
         run.resume()
@@ -481,7 +481,7 @@ def cmd_dry(args):
     dries = st.setdefault("dry", [])
     n = len(dries) + 1
     logp = run.root / STATE_DIR / ("dry_%d.log" % n)
-    logp.write_text(proc.stdout + ("\n--- stderr ---\n" + proc.stderr if proc.stderr else ""))
+    logp.write_text(proc.stdout + ("\n--- stderr ---\n" + proc.stderr if proc.stderr else ""), encoding="utf-8")
     sys.stdout.write(proc.stdout[-6000:])
     sys.stderr.write(proc.stderr[-3000:])
     entry = {"n": n, "time": now(), "cmd": cmd, "exit": code, "files": shas,

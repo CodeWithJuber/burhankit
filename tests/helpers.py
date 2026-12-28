@@ -101,8 +101,9 @@ class RunCase(unittest.TestCase):
         self.tmp.cleanup()
 
     def b(self, *args, stdin=None, ok=None):
-        r = subprocess.run([sys.executable, str(ROOT / "scripts" / "burhan"), *args], cwd=self.dir,
-                           capture_output=True, text=True, input=stdin)
+        # a file read or written in the encoding of the machine breaks Arabic and Urdu text on Windows
+        r = subprocess.run([sys.executable, "-X", "warn_default_encoding", "-W", "error::EncodingWarning",
+                            str(ROOT / "scripts" / "burhan"), *args], cwd=self.dir, capture_output=True, text=True, input=stdin)
         if ok is True:
             self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         if ok is False:

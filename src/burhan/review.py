@@ -55,7 +55,7 @@ def claim_files(run):
     st = run.state
     names = ["claim.md", "card.md", "evidence.json", "novelty.md", *(st.get("freeze") or {}).get("files", {})]
     try:
-        ledger = json.loads((run.root / "evidence.json").read_text())
+        ledger = json.loads((run.root / "evidence.json").read_text(encoding="utf-8"))
         names += [e["source"].partition("#")[0] for e in ledger.values() if "source" in e]
     except (OSError, ValueError, AttributeError, TypeError):
         pass        # burhan check reports a broken ledger
@@ -77,13 +77,13 @@ def _files(run, gate):
 
 def _question(run):
     p = run.root / "card.md"
-    return sections(strip_comments(p.read_text())).get("Question", "") if p.is_file() else ""
+    return sections(strip_comments(p.read_text(encoding="utf-8"))).get("Question", "") if p.is_file() else ""
 
 
 def _claim_basis(run):
     """What a decision about the claim rests on. The status line is left out: an approval raises it."""
     files = claim_files(run)
-    text = re.sub(r"(?im)^[\W\d]*status\s*[:=].*\n?", "", strip_comments((run.root / "claim.md").read_text()))
+    text = re.sub(r"(?im)^[\W\d]*status\s*[:=].*\n?", "", strip_comments((run.root / "claim.md").read_text(encoding="utf-8")))
     keep = {n: h for n, h in files.items() if n not in ("claim.md", "novelty.md", (run.state.get("verification") or {}).get("report"))}
     return {**keep, "the claim": " ".join(text.split()), "the verdicts":
             {t: [v["result"], v.get("manual", "")] for t, v in run.state.get("verdicts", {}).items()}}
@@ -155,7 +155,7 @@ def stopped(run):
 
 def _status(run):
     p = run.root / "claim.md"
-    return claim_status(p.read_text()) if p.is_file() else None
+    return claim_status(p.read_text(encoding="utf-8")) if p.is_file() else None
 
 
 def _needed(run, status):

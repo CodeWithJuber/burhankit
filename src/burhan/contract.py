@@ -196,7 +196,7 @@ def _claim_words(run):
     try:
         text = render_claim(run)
     except Exception:       # burhan check names the number that does not resolve
-        text = p.read_text()
+        text = p.read_text(encoding="utf-8")
     return sections(strip_comments(text)).get("Claim", "")
 
 
@@ -260,12 +260,12 @@ def evaluation(run):
             "predicate": {
                 "producer": {"name": "burhankit", "version": __version__}, "created": now(), "kind": "evaluation",
                 "standing": "reported" if not last else "verified" if checked and not unverified and not errors else "observed",
-                "question": sections(strip_comments(card.read_text())).get("Question", "") if card.is_file() else "",
+                "question": sections(strip_comments(card.read_text(encoding="utf-8"))).get("Question", "") if card.is_file() else "",
                 "claim": _claim_words(run),
                 "tests": [{"id": t, "text": tests[t], "verdict": verdict(t)} for t in sorted(tests)],
                 "evidence": evidence, "limits": [_short(l) for l in limits],
                 "data": {"type": st["type"], "mode": st["mode"],
-                         "status": claim_status(cp.read_text()) if cp.is_file() else None,
+                         "status": claim_status(cp.read_text(encoding="utf-8")) if cp.is_file() else None,
                          "verification": (st.get("verification") or {}).get("result"),
                          "evaluation": {k: last.get(k) for k in ("n", "time", "exit")} if last else None}}}
 
@@ -556,7 +556,7 @@ def status_lines(run):
 def problems(run):
     """(errors, warnings) for run_checks. A receipt that proves nothing is an error only where the claim leans on it."""
     p = run.root / "claim.md"
-    secs = sections(strip_comments(p.read_text())) if p.is_file() else {}
+    secs = sections(strip_comments(p.read_text(encoding="utf-8"))) if p.is_file() else {}
     leans = " ".join(secs.get(s, "") for s in ("Claim", "Established", "Measured"))
     errors, warnings = [], ["imported file %s was changed or removed" % e["file"] for e in run.state.get("imports", []) if _changed(run, e)]
     for e, why in receipts(run):

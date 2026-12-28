@@ -20,7 +20,7 @@ import sys
 from pathlib import Path
 
 from . import __version__, checkpoint, contract, gates, graph, hooks, integrity, ledger, lens, recurse, review, sealed, stats, status
-from .core import RULES_HEADING, STATE_DIR, TEMPLATES, TYPES, Run, die, now
+from .core import RULES_HEADING, STATE_DIR, TEMPLATES, TYPES, FolderLock, Run, die, now
 
 MODULES = (status, gates, lens, sealed, integrity, ledger, graph, stats, review, contract, recurse, checkpoint, hooks)
 TYPE_HINTS = {
@@ -45,25 +45,25 @@ def cmd_init(args):
              "deviations": [], "sources": [], "evals": [], "verdicts": {}}
     if args.review:
         state["settings"] = {"review": args.review}
-    (sd / "state.json").write_text(json.dumps(state, indent=1, sort_keys=True) + "\n")
+    (sd / "state.json").write_text(json.dumps(state, indent=1, sort_keys=True) + "\n", encoding="utf-8")
     made = []
-    card = (TEMPLATES / "card.md").read_text()
+    card = (TEMPLATES / "card.md").read_text(encoding="utf-8")
     card = card.replace("@TYPE@", args.type).replace("@MODE@", args.mode).replace("@HINT@", TYPE_HINTS[args.type])
     if given:
         card = contract.prefill(card, given[1])
-    files = {"card.md": card, "novelty.md": (TEMPLATES / "novelty.md").read_text(),
-             "claim.md": (TEMPLATES / "claim.md").read_text(), "evidence.json": "{}\n"}
+    files = {"card.md": card, "novelty.md": (TEMPLATES / "novelty.md").read_text(encoding="utf-8"),
+             "claim.md": (TEMPLATES / "claim.md").read_text(encoding="utf-8"), "evidence.json": "{}\n"}
     if args.lens != "none":
-        files["lens.md"] = (TEMPLATES / ("lens_%s.md" % args.lens)).read_text()
+        files["lens.md"] = (TEMPLATES / ("lens_%s.md" % args.lens)).read_text(encoding="utf-8")
     project = root / "AGENTS.md"
-    has_own = project.exists() and RULES_HEADING not in project.read_text(errors="replace")
-    files["AGENTS.burhan.md" if has_own else "AGENTS.md"] = (TEMPLATES / "AGENTS.md").read_text()
+    has_own = project.exists() and RULES_HEADING not in project.read_text(encoding="utf-8", errors="replace")
+    files["AGENTS.burhan.md" if has_own else "AGENTS.md"] = (TEMPLATES / "AGENTS.md").read_text(encoding="utf-8")
     for name, content in files.items():
         if not (root / name).exists():
-            (root / name).write_text(content)
+            (root / name).write_text(content, encoding="utf-8")
             made.append(name)
-    if has_own and "AGENTS.burhan.md" not in project.read_text(errors="replace"):
-        with open(project, "a") as f:
+    if has_own and "AGENTS.burhan.md" not in project.read_text(encoding="utf-8", errors="replace"):
+        with open(project, "a", encoding="utf-8") as f:
             f.write("\nThis folder holds a Burhan research run. Its rules are in AGENTS.burhan.md: read them first.\n")
         made.append("a line in AGENTS.md that points to AGENTS.burhan.md")
     run = Run(root)
@@ -123,6 +123,9 @@ def join_negative_values(argv, parser):
 
 
 def main(argv=None):
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):      # a Windows console may not have every character of a question or a verse
+            stream.reconfigure(errors="backslashreplace")
     ap = Parser(prog="burhan", description="A research kit that will not claim what it has not proved.")
     ap.add_argument("--version", action="version", version="burhan " + __version__)
     sub = ap.add_subparsers(dest="command")
@@ -158,8 +161,12 @@ def main(argv=None):
             pass
     except KeyboardInterrupt:
         die("stopped", 130)
+    except UnicodeDecodeError as e:
+        die("a text file of this run is not saved as UTF-8 (byte %d cannot be read). Save it as UTF-8 in your editor" % e.start)
     except OSError as e:
         die("%s%s" % (e.strerror or e, ": %s" % e.filename if e.filename else ""))
+    finally:
+        FolderLock.drop_all()
     return 0
 
 

@@ -34,7 +34,7 @@ def _nodes(run, ledger):
     if st.get("freeze"):
         tests = st["freeze"]["tests"]
     else:       # before the freeze a test may be linked as the card has it now
-        tests = {t: x for t, x in card_tests(card.read_text()).items() if "TODO" not in x} if card.is_file() else {}
+        tests = {t: x for t, x in card_tests(card.read_text(encoding="utf-8")).items() if "TODO" not in x} if card.is_file() else {}
     return {"hypothesis": {h["id"]: h["text"] for h in st.get("hypotheses", [])}, "test": tests,
             "evidence": {k: str(e.get("source") or e.get("expr") or e.get("const")) for k, e in ledger.items()},
             "assumption": {a["id"]: a["text"] for a in st.get("assumptions", [])},

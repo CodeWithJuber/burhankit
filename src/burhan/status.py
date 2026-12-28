@@ -42,7 +42,7 @@ def cmd_status(args):
     print("  verification: %s%s" % ("%s by %s (independent: %s)" % (ver["result"], ver["by"], ver["independent"]) if ver else "none",
                                     "  STALE: %s changed" % ", ".join(moved) if moved else ""))
     cp = run.root / "claim.md"
-    print("  claim status: %s" % ((claim_status(cp.read_text()) or "not readable") if cp.is_file() else "no claim.md"))
+    print("  claim status: %s" % ((claim_status(cp.read_text(encoding="utf-8")) or "not readable") if cp.is_file() else "no claim.md"))
     for line in review.status_lines(run) + contract.status_lines(run):
         print("  " + line)
     print("Next: " + next_step(run))
@@ -84,7 +84,7 @@ def next_step(run):
     if errors:
         return "write claim.md from the ledger, then burhan check (%d problems now)" % len(errors)
     cp = run.root / "claim.md"
-    if claim_status(cp.read_text()) == "draft":
+    if claim_status(cp.read_text(encoding="utf-8")) == "draft":
         return "burhan promote claimed"
     if not st.get("verification"):
         return "burhan verify pack, hand it to a separate verifier, then burhan verify record"
@@ -99,7 +99,7 @@ def cmd_promote(args):
     st, level, p = run.state, args.level, run.root / "claim.md"
     if not p.is_file():
         die("claim.md is missing")
-    text = p.read_text()
+    text = p.read_text(encoding="utf-8")
     if len(_status_lines(text)) > 1:
         die("claim.md states a status on more than one line. Keep one")
     if level != "draft":
@@ -117,7 +117,7 @@ def cmd_promote(args):
         record["verification"] = {k: st["verification"][k] for k in ("by", "result", "report", "report_sha", "time")}
     if level in HUMAN_LEVELS:
         record["review"] = human_review(run, level)
-    p.write_text(with_status(text, level))
+    p.write_text(with_status(text, level), encoding="utf-8")
     st.setdefault("promotions", []).append(record)
     run.save()
     run.log("promote", **record)

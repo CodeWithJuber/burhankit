@@ -15,12 +15,10 @@ import re
 import time
 
 from . import contract, graph, integrity, review, sealed
-from .core import SKIP, TYPES, Run, claim_status, die, get_run, holds_run, inside, log_problems, now, sections, strip_comments
+from .core import CHILD_DIR as FOLDER, TYPES, Run, claim_status, die, get_run, holds_run, inside, log_problems, now, sections, strip_comments
 from .ledger import PH_RE, load_ledger
 from .lens import lens_done, lens_on
 
-FOLDER = "child_runs"
-SKIP.add(FOLDER)        # so no snapshot, manifest or list of outputs of the parent holds a child's file
 LIMITS = {"depth": 3, "questions": 8, "hours": None}
 MOST = 1000
 FOR = ("test", "assumption", "hypothesis")
@@ -165,14 +163,14 @@ def _make(run, c, folder, depth, kind):
         cli.cmd_init(argparse.Namespace(dir=str(folder), type=kind, mode=mode, lens=run.state["lens"], source=None,
                                         review=run.state.get("settings", {}).get("review")))
     card = folder / "card.md"
-    card.write_text(contract.prefill(card.read_text(), {"predicate": {"question": c["question"]}}))
+    card.write_text(contract.prefill(card.read_text(encoding="utf-8"), {"predicate": {"question": c["question"]}}), encoding="utf-8")
     child = Run(folder)
     child.state["parent"] = {**{k: c[k] for k in ("id", "question", "for", "why", "started", "until")}, "depth": depth}
     if lens_on(run):
         why = "the root run opened with this line, and the child question %s does not repeat it" % c["id"]
         child.state["lens_log"] = [{"state": s, "at": "", "passage": "", "source": "", "action": "", "skip": why, "time": now()}
                                    for s in ("S0", "G1", "G2", "G3")]
-        with open(folder / "lens.md", "a") as f:
+        with open(folder / "lens.md", "a", encoding="utf-8") as f:
             f.write("| S0, G1, G2, G3 | skipped |  |  | skip: %s |\n" % why)
     child.save()
     child.log("child_of", **child.state["parent"])

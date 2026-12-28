@@ -174,7 +174,7 @@ def _basis(run, ids):
 
 def _claim_text(run):
     p = run.root / "claim.md"
-    return p.read_text() if p.is_file() else ""
+    return p.read_text(encoding="utf-8") if p.is_file() else ""
 
 
 def claim_basis(run):
@@ -324,7 +324,7 @@ def _eval_record_problems(run):
         if not p.is_file() or sha256(p) != e["manifest_sha"]:
             out.append("the manifest of evaluation #%d is missing or was changed: %s" % (e["n"], e["manifest"]))
             continue
-        m = json.loads(p.read_text())
+        m = json.loads(p.read_text(encoding="utf-8"))
         if any(m.get(k) != e.get(k) for k in m if k in e):
             out.append("the run state and the manifest of evaluation #%d no longer agree" % e["n"])
         log = run.root / e["log"]
@@ -445,7 +445,7 @@ def run_checks(run, strict_numbers=False, status=None):
             E.append("deviation %s is not reported in claim.md: %s" % (d["id"], d["text"][:70]))
 
     nov = root / "novelty.md"
-    opened = set(st.get("sources", [])) | _urls(nov.read_text() if nov.is_file() else "")
+    opened = set(st.get("sources", [])) | _urls(nov.read_text(encoding="utf-8") if nov.is_file() else "")
     for u in sorted(_urls(own_words) - opened - {s.rstrip(".,;:!?*_") for s in opened}):
         E.append("source cited but never logged as opened: %s (burhan source add URL)" % u)
 
@@ -565,7 +565,7 @@ def changes_since_freeze(run):
         elif not kept.is_file() or sha256(kept) != first:
             out.append("%s: changed from sha256 %s to %s. Its frozen text is not available" % (f, first[:16], sha256(p)[:16]))
         else:
-            old, new = (x.read_text(errors="replace").splitlines() for x in (kept, p))
+            old, new = (x.read_text(encoding="utf-8", errors="replace").splitlines() for x in (kept, p))
             out += difflib.unified_diff(old, new, f + " (frozen)", f + " (now)", lineterm="")
     return out
 
@@ -578,7 +578,7 @@ def cmd_freeze(args):
     cardp = run.root / "card.md"
     if not cardp.is_file():
         die("card.md is missing")
-    text = strip_comments(cardp.read_text())
+    text = strip_comments(cardp.read_text(encoding="utf-8"))
     errs, warns = card_problems(run, text)
     tests, files = card_tests(text), frozen_list(text)
     if run.gated:
@@ -611,7 +611,7 @@ def cmd_freeze(args):
     if args.no_dry and _needs_rehearsal(run):
         run.deviation("evaluation frozen without a rehearsal: %s" % args.no_dry, posthoc=False)
     present = _manifest(run)
-    (run.root / STATE_DIR / "manifest_freeze.json").write_text(json.dumps(present, indent=1) + "\n")
+    (run.root / STATE_DIR / "manifest_freeze.json").write_text(json.dumps(present, indent=1) + "\n", encoding="utf-8")
     st["freeze"]["files_present"] = len(present)
     run.save()
     run.log("freeze", tests=list(tests), files=["card.md"] + files, command=command)
@@ -643,7 +643,7 @@ def _accept_amended(run):
             problems.append("frozen file changed since freeze: %s. Log it first: burhan amend %s --reason '...'" % (f, f))
     tests, command, files = fz["tests"], fz.get("command"), []
     if "card.md" in amended and shas["card.md"]:
-        text = (run.root / "card.md").read_text()
+        text = (run.root / "card.md").read_text(encoding="utf-8")
         problems += card_problems(run, text)[0]
         tests, files = card_tests(text), frozen_list(text)
         gone = sorted(set(fz["tests"]) - set(tests))
@@ -804,7 +804,7 @@ def cmd_eval(args):
     lock.drop()
     shutil.rmtree(lock.path, ignore_errors=True)
     run.log("eval", **{k: entry[k] for k in ("n", "cmd", "exit", "seconds", "log", "manifest_sha")})
-    sys.stdout.write(log.read_text(errors="replace")[-6000:])
+    sys.stdout.write(log.read_text(encoding="utf-8", errors="replace")[-6000:])
     print("\nburhan: evaluation #%d finished with exit code %d (log: %s)" % (n, code, entry["log"]))
     print("It wrote: %s" % (", ".join(sorted(entry["outputs"])[:10]) or "no file"))
     if code:
@@ -891,14 +891,14 @@ def cmd_failures(args):
     p = run.root / "claim.md"
     if not p.is_file():
         die("claim.md is missing")
-    text = p.read_text()
+    text = p.read_text(encoding="utf-8")
     m = re.search(r"^#{1,4}\s+What failed[ \t]*\n(.*?)(?=^#{1,4}\s|\Z)", text, re.M | re.S)
     if not m:
         die("claim.md has no section 'What failed'")
     kit = failure_lines(run)
     old = [l for l in m.group(1).splitlines() if not re.match(r"^\s*([-*]\s+)?([SKMP]\d+: FAIL\. .*|nothing failed\.?|none\.?)\s*$", l, re.I)]
     body = "\n\n".join(kit or ["Nothing failed."]) + "\n\n" + re.sub(r"\A\s+|\s+\Z", "", "\n".join(old))
-    p.write_text(text[:m.start(1)] + body.rstrip() + "\n\n" + text[m.end(1):])
+    p.write_text(text[:m.start(1)] + body.rstrip() + "\n\n" + text[m.end(1):], encoding="utf-8")
     print("What failed: " + ("; ".join(kit) if kit else "nothing"))
     missing = sorted(set((run.state.get("freeze") or {}).get("tests", {})) - set(run.state.get("verdicts", {})))
     if missing:
@@ -1001,7 +1001,7 @@ def cmd_verify(args):
             text = _request(run)
         except ValueError as e:
             die(str(e))
-        (run.root / "verification_request.md").write_text(text)
+        (run.root / "verification_request.md").write_text(text, encoding="utf-8")
         st["pack"] = {"time": now(), "rests_on": claim_basis(run)}
         run.save()
         run.log("verify_pack", subject_sha=digest(st["pack"]["rests_on"]))

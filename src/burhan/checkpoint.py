@@ -36,7 +36,7 @@ def _folder(run):
 def _to_save(run):
     """The run's own small files. Before the freeze, a listed file that looks like data is left out: it may be sealed later."""
     fz, card = run.state.get("freeze"), run.root / "card.md"
-    listed = list(fz["files"]) if fz else [f for f in frozen_list(card.read_text()) if not sealed.DATA_SUFFIX.search(f)] if card.is_file() else []
+    listed = list(fz["files"]) if fz else [f for f in frozen_list(card.read_text(encoding="utf-8")) if not sealed.DATA_SUFFIX.search(f)] if card.is_file() else []
     out = [n for n in dict.fromkeys([*OWN, *listed]) if inside(run.root, n) and (run.root / n).is_file()]
     return [n for n in out if n not in run.state.get("sealed", {}) and (run.root / n).stat().st_size <= integrity.KEEP_LIMIT]
 
@@ -68,7 +68,7 @@ def make(run, note, auto=False, also=()):
             left_out[n] = {"sha": sha256(p) if size <= room else None, "bytes": size}
             room -= size if size <= room else 0
     (tmp / "manifest.json").write_text(json.dumps({"id": name, "time": now(), "note": note, "record": record, "files": files,
-                                                   "not_saved": left_out, "sealed": run.state.get("sealed", {})}, indent=1, sort_keys=True) + "\n")
+                                                   "not_saved": left_out, "sealed": run.state.get("sealed", {})}, indent=1, sort_keys=True) + "\n", encoding="utf-8")
     entry = {"id": name, "time": now(), "note": note, "auto": auto, "manifest_sha": sha256(tmp / "manifest.json")}
     kept.append(entry)      # on record before the folder has its name: a folder the state does not know was not left by a crash
     run.save()
@@ -100,7 +100,7 @@ def _tidy(run):
 def _manifest(run, entry):
     """The manifest of a checkpoint, or None when it is missing or not what was recorded."""
     p = _folder(run) / entry["id"] / "manifest.json"
-    return json.loads(p.read_text()) if p.is_file() and sha256(p) == entry["manifest_sha"] else None
+    return json.loads(p.read_text(encoding="utf-8")) if p.is_file() and sha256(p) == entry["manifest_sha"] else None
 
 
 def broken(run, entry):

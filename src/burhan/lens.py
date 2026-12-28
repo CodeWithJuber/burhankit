@@ -97,7 +97,7 @@ def cmd_lens(args):
         run.state["lens"] = "quranic"
         lp = run.root / "lens.md"
         if not lp.exists():
-            lp.write_text((TEMPLATES / "lens_quranic.md").read_text())
+            lp.write_text((TEMPLATES / "lens_quranic.md").read_text(encoding="utf-8"), encoding="utf-8")
         run.log("lens_enabled", lens="quranic")
         print("Quranic lens turned on for this run; from now on burhan check asks for its lines.")
     row = {"state": args.state, "at": args.at or "", "passage": args.passage or "", "source": args.source or "",
@@ -106,7 +106,7 @@ def cmd_lens(args):
     run.save()
     run.log("lens", **row)
     label = "stuck at %s" % args.at if args.state == "stuck" else args.state
-    with open(run.root / "lens.md", "a") as f:
+    with open(run.root / "lens.md", "a", encoding="utf-8") as f:
         f.write("| %s |\n" % " | ".join(map(_cell, (
             label, "skipped" if args.skip else "recorded", row["passage"], row["source"],
             row["action"] or "skip: " + row["skip"]))))

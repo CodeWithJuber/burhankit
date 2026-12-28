@@ -8,7 +8,7 @@ import sys
 from pathlib import Path
 
 from . import guard
-from .core import STATE_DIR, WRITE_TOOLS, Run, claim_status, find_root, rules_file, sha256
+from .core import CHILD_DIR, STATE_DIR, WRITE_TOOLS, Run, claim_status, find_root, holds_run, rules_file, sha256
 from .sealed import _held_dir, _vault
 from .lens import lens_done, lens_on
 from .integrity import run_checks
@@ -53,9 +53,11 @@ def _pre_tool(data):
         return _deny("only a person can record this decision. Show the person what to look at and ask them to run "
                      "`burhan review approve ...` or `burhan review reject ...` in their own terminal.")
     cwd, roots = _runs_in_play(data)
-    for root in roots:
+    # the parents and the children of these runs: code can name their vault, and a copy can take it along
+    near = {p for r in roots for p in [*filter(holds_run, r.parents), *guard.runs_below(r / CHILD_DIR, depth=12)]} - set(roots)
+    for root in [*roots, *sorted(near)]:
         try:
-            reason = _refusal(Run(root), cwd, data.get("tool_name", ""), data.get("tool_input") or {})
+            reason = _refusal(Run(root), cwd, data.get("tool_name", ""), data.get("tool_input") or {}, root in near)
         except (OSError, ValueError) as e:
             # the state cannot tell what is sealed, so what lies in .burhan stays shut; other work goes on
             reason = STATE_DIR in json.dumps(data.get("tool_input") or {}) and (
@@ -66,8 +68,9 @@ def _pre_tool(data):
     return 0
 
 
-def _refusal(run, cwd, tool, ti):
-    """Why this tool call may not go ahead in this run, or None."""
+def _refusal(run, cwd, tool, ti, near=False):
+    """Why this tool call may not go ahead in this run, or None. No path of a call leads to a `near` run, so only
+    its closed data is guarded: its files may have the same names as those of the run at work."""
     st = run.state
     sealed, fz, opened = st.get("sealed", {}), st.get("freeze"), bool(st.get("evals"))
     sealed_msg = ("%s is sealed held-out data. It opens once, through `burhan eval` "
@@ -86,7 +89,7 @@ def _refusal(run, cwd, tool, ti):
         cmd = ti.get("command", "")
         if guard.plain_kit_command(cmd):
             return None
-        for rel in sealed:
+        for rel in () if near else sealed:
             if not opened and _mentions(cmd, rel):
                 return sealed_msg % rel
             if not opened and os.path.lexists(run.root / rel) and guard.reads(cmd, cwd, run.root / rel):
@@ -95,6 +98,8 @@ def _refusal(run, cwd, tool, ti):
                 return "%s is sealed data and must stay as it was sealed." % rel
         if any(guard.opens_folder(cmd, cwd, folder) for folder in closed):
             return vault_msg
+        if near:
+            return None
         if guard.reads(cmd, cwd, record / "held" / "x") and _held_dir(run).is_dir():
             return "sealed data is set aside while a rehearsal runs."
         if guard.writes(cmd, cwd, record, tree=True) \
@@ -134,7 +139,7 @@ def _refusal(run, cwd, tool, ti):
 
 def hook(kind):
     try:
-        data = json.load(sys.stdin)
+        data = json.loads(sys.stdin.buffer.read())      # bytes: hosts send UTF-8, whatever this console uses
     except Exception:
         return 0
     if kind == "pre-tool":
@@ -168,7 +173,7 @@ def hook(kind):
         if data.get("stop_hook_active"):
             return 0
         cp = root / "claim.md"
-        status = claim_status(cp.read_text(errors="replace")) if cp.is_file() else "draft"
+        status = claim_status(cp.read_text(encoding="utf-8", errors="replace")) if cp.is_file() else "draft"
         if status == "draft":
             return 0
         errors, _ = run_checks(run)
@@ -176,9 +181,9 @@ def hook(kind):
             return 0
         marker = root / STATE_DIR / "stop_marker"
         sig = sha256(cp) + ":%d" % len(errors)
-        if marker.is_file() and marker.read_text() == sig:
+        if marker.is_file() and marker.read_text(encoding="utf-8") == sig:
             return 0
-        marker.write_text(sig)
+        marker.write_text(sig, encoding="utf-8")
         print("burhan: claim.md %s fails %d check(s):\n- %s\n"
               "Fix them, or set 'Status: draft' and say plainly what is not yet shown."
               % ("is marked above draft but" if status else "has no Status line that can be read, and it", len(errors), "\n- ".join(errors[:10])), file=sys.stderr)

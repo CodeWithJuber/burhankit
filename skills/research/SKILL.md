@@ -17,27 +17,39 @@ Run `burhan status` whenever you are unsure what comes next.
 
 ## Rules you never break
 
+The numbers are those of `docs/rules.md`.
+
 1. No number without a source. Measured numbers reach a claim only through the ledger
    (`burhan evidence add`, then `{{E1}}` in `claim.md`). Never type a result, never estimate one.
 2. No arithmetic in your head. Use ledger expressions or code you ran.
-3. Write the test before the result: success test, kill test, must-not-move number, the last in
-   every world the run tests. Then `burhan freeze`.
-4. Held-out data opens once, through `burhan eval -- <frozen command>`.
+3. Write the test before the result, and make sure it can fail: success test, kill test and
+   must-not-move number. Then `burhan freeze`.
+4. Held-out data opens once, through `burhan eval`.
 5. Do not assume. Look it up, measure it, or log it with `burhan assume add` and label it.
    A measurement covers only the cases it ran (`--covers`).
 6. Label every statement: established, measured, inference, conjecture, open.
-7. Failures first. A kill test that fired stands as written.
+7. Failures first. A kill test that fired stands as written. Each statement names its tests.
 8. Compare against the control that differs only in the claimed factor. For trained models,
-   intervals resample seeds as well as data.
+   the interval covers seeds as well as data, never one run per side.
 9. Analysis invented after seeing results is exploration until confirmed on fresh data. So is
    your explanation of why a test passed or failed.
 10. Check the instrument before designing the method, and every baseline before blaming the model.
-11. You do not grade your own work. Use the `verifier` agent with a separate context.
-12. Cite only what you opened (`burhan source add URL`). Never invent a reference.
-13. Never refuse and never fake. Name the barrier, the missing tool or the weaker version.
-14. Log deviations (`burhan amend FILE --reason`), and bound the claim to what was tested,
-    naming the properties of the test setting the effect depends on.
-15. Rehearse the evaluation on development data before the freeze (`burhan dry -- <command>`).
+11. A named condition holds for the whole test. One test covers one kind of event, and a
+    must-not-move test covers every world the run tests.
+12. You do not grade your own work. Use the `verifier` agent with a separate context.
+13. Cite only what you opened (`burhan source add URL`). Never invent a reference.
+14. Never refuse and never fake. Name the barrier, the missing tool or the weaker version.
+15. Log every deviation (`burhan amend FILE --reason`), and report it.
+16. Bound the claim to what was tested, name the properties of the test setting the effect
+    depends on, and list what was given.
+17. Rehearse the evaluation on development data before the freeze (`burhan dry -- COMMAND`).
+18. Count a search once. After a provisional G1 the claim says "provisional".
+19. After five returns to the problem, a person decides.
+20. A person's approval comes from a person. Never run `burhan review approve` or `reject`.
+21. When a result changes, judge and verify again what `burhan status` calls stale.
+22. A status is earned with `burhan promote`, not typed.
+23. A stuck part gets a run of its own, inside limits (`burhan child start`). What it finds is only
+    reported to the parent, which runs its own test again.
 
 ## The run
 
@@ -49,7 +61,9 @@ Run `burhan status` whenever you are unsure what comes next.
    the frozen evaluation and records a verdict for every test.
 5. If a test fails: name one failure class, change one thing by a signed step, log it.
    Record each shift with `burhan adjust --at STATE --change "..." --step +10|+20|-10|half|jump`;
-   shifts can be made at any state. A part that stays stuck becomes its own run.
+   shifts can be made at any state. A part that stays stuck becomes its own run:
+   `burhan child start "QUESTION" --for S1`, then `burhan child close Q1` or `park` in the parent.
+   Only a person raises a limit. After a crash, run `burhan recover` first.
    If the run has a lens, open the root question (S0 or S1) and each gate with its question, have the `lens-reader` agent
    fetch the passage, and record it with `burhan lens STATE ...`. When stuck at any state,
    record `burhan lens stuck --at STATE ...` before recursing. `burhan lens` also turns the

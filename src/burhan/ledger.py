@@ -109,7 +109,7 @@ def load_ledger(run):
     if not p.is_file():
         return {}
     try:
-        ledger = json.loads(p.read_text())
+        ledger = json.loads(p.read_text(encoding="utf-8"))
     except ValueError as e:
         raise ValueError("evidence.json is not valid JSON: %s" % e)
     if not isinstance(ledger, dict):
@@ -427,7 +427,7 @@ def _constant(text):
 def _write_ledger(run, ledger):
     p = run.root / "evidence.json"
     tmp = p.with_name(p.name + ".tmp")
-    tmp.write_text(json.dumps(ledger, indent=1) + "\n")
+    tmp.write_text(json.dumps(ledger, indent=1) + "\n", encoding="utf-8")
     tmp.replace(p)
 
 
@@ -500,7 +500,7 @@ def _fill(run, ledger, text):
 
 
 def render_claim(run):
-    text = strip_comments((run.root / "claim.md").read_text())
+    text = strip_comments((run.root / "claim.md").read_text(encoding="utf-8"))
     ledger = load_ledger(run)
     bad = [] if run.legacy else leftovers(text)
     if bad:
@@ -530,7 +530,7 @@ def cmd_render(args):
         out = render_claim(run)
     except Exception as e:
         die("cannot render: %s" % e)
-    (run.root / "claim.rendered.md").write_text(out)
+    (run.root / "claim.rendered.md").write_text(out, encoding="utf-8")
     print("wrote claim.rendered.md")
 
 

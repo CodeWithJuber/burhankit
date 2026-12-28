@@ -31,8 +31,9 @@ feasibility. Pass needs 7 or more with no zero on novelty or significance.
 
 `burhan gate g2 --scores N,S,G,M,F --by critic --standard "what evidence a top claim needs"`.
 
-A fail on either gate returns to the problem card. After five returns, stop and report the best
-candidates and what each lacks. Ask the human to confirm each gate decision.
+A fail on either gate returns to the problem card. After five returns the kit stops the run until a
+person decides: report the best candidates and what each lacks, then `burhan review request returns`.
+Ask the human to confirm each gate decision. Never run `burhan review approve` or `reject` yourself.
 
 ## G3, before the claim
 
