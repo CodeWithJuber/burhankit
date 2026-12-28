@@ -35,6 +35,12 @@ class Rules(unittest.TestCase):
         text = (ROOT / "README.md").read_text(encoding="utf-8")
         self.assertEqual(set(re.findall(r"(\d+) rules", text)), {str(len(TOPIC))})
 
+    def test_the_count_in_words_is_right_too(self):
+        words = {23: "Twenty-three"}[len(TOPIC)]
+        for name in ("README.md", "docs/rules.md"):
+            text = (ROOT / name).read_text(encoding="utf-8")
+            self.assertEqual(re.findall(r"([A-Z][a-z]+-[a-z]+) rules\b", text), [words], name)
+
 
 if __name__ == "__main__":
     unittest.main()

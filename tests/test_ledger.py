@@ -1,11 +1,13 @@
 """The ledger, the arithmetic it allows, the numbers in the claim, and the rendered claim."""
 import hashlib
 import json
+import re
 import signal
 import unittest
+from pathlib import Path
 
 from schema2 import NewRun, OldRun
-from burhan import ledger
+from burhan import integrity, ledger
 from burhan.ledger import leftovers, safe_eval, typed_numbers
 
 
@@ -260,6 +262,12 @@ class Shape(NewRun):
         self.assertEqual(ledger.outside_sections("## What failed\nnone\n## Claim\nB wins.\n", self.known), [])
         self.assertEqual(ledger.outside_sections("# B against A\n## Claim\nB wins.\n```\n# a comment\n```\n", self.known), [])
 
+    def test_the_template_holds_the_sections_the_check_knows(self):
+        self.b("init", ok=True)
+        text = (self.dir / "claim.md").read_text(encoding="utf-8")
+        self.assertEqual(ledger.outside_sections(text, integrity.CLAIM_SECTIONS), [])
+        self.assertEqual(set(integrity.CLAIM_SECTIONS), set(re.findall(r"(?m)^##+ (.*)$", text)))
+
     def test_text_that_stands_in_no_section(self):
         for top in ("All tests passed.", "![x](a.png) All tests passed.", "> All tests passed", "- All tests passed", "[All tests passed](a.md)",
                     "```\nAll tests passed\n```", "Status: all tests passed", "{{E1}}", "<b>All tests passed</b>"):
@@ -508,6 +516,19 @@ class TypedNumbers(unittest.TestCase):
         for text, want in SENTENCES:
             with self.subTest(text):
                 self.assertEqual(typed_numbers(text, strict=True), want)
+
+    def test_the_limits_that_the_command_reference_names(self):
+        """docs/cli.md says what is still missed and what is flagged without need. A change here belongs there too."""
+        page = (Path(__file__).resolve().parents[1] / "docs" / "cli.md").read_text(encoding="utf-8")
+        for text in ("MMLU83.2", "N100", "gain-5", "acc_95", "Model X2", "#95", "Baseline, 2000, seeds", "# Accuracy 5"):
+            self.assertEqual(typed_numbers(text, strict=True), [], text)
+            self.assertIn("`%s`" % text, page)
+        for text in ("in 2023", "the Smith 2023 method", "Python 3.11", "recall@10"):
+            self.assertTrue(typed_numbers(text, strict=True), text)
+            self.assertIn("`%s`" % text, page)
+        for text in ("(Smith, 2023)", "python3.11", "x_2"):
+            self.assertEqual(typed_numbers(text, strict=True), [], text)
+            self.assertIn("`%s`" % text, page)
 
     def test_every_kind_of_typed_number_is_caught(self):
         for text, want in (

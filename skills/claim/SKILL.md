@@ -11,14 +11,15 @@ If that path still shows a variable, you are not in Claude Code. Then use
 `scripts/burhan`. If there is none, use the installed `burhan` command.
 
 1. `burhan evidence show` and confirm every number you want to state is in the ledger.
-2. Write `claim.md`:
+2. Write `claim.md`. Keep to the sections of its template: text above them or in another section is refused.
    - **What failed** comes first. `burhan failures` writes a line for every failed test and fired
      kill test. Say why each one failed under Inference.
    - **Claim**: one bounded statement. End it, and each statement under Measured, with the tests it
      rests on: `[tests: S1, K1]`. Numbers are `{{E1}}` or `{{E1:.1f}}`, never typed digits. A chosen
      number, such as a threshold, goes in with `burhan evidence add C1 --const 3`.
-   - **Scope**: the conditions tested.
-   - **Layers**: Established (with sources you opened), Measured, Inference, Conjecture, Open.
+   - **Scope**: the conditions tested. A method pilot or a validation run says so here.
+   - **Layers**: Established (with sources you opened and logged with `burhan source add`: links, arXiv
+     numbers, DOIs), Measured, Inference, Conjecture, Open.
      Unresolved assumptions appear by id under Conjecture or Open.
    - **Given, not learned**, **Deviations and reruns** (every `D` id), and what a stronger
      claim would need.

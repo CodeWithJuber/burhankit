@@ -18,7 +18,8 @@ If that path still shows a variable, you are not in Claude Code. Then use
 2. Log every search as a row in `novelty.md`, including the ones that found nothing. Log each
    page you opened with `burhan source add URL`.
 3. Decide: `known` or `variant` means go back to the problem. `open` or `new` passes.
-   If coverage was limited, add `--provisional` and carry that word into the claim.
+   If coverage was limited, add `--provisional` and carry that word into the claim. When a row says
+   `known`, `new` needs `--reason "..."`: why the question is new all the same.
 4. `burhan gate g1 --verdict new|open|variant|known [--provisional] --note "..."`.
 
 A search that finds nothing is not proof of novelty.
