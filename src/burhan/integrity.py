@@ -15,7 +15,7 @@ import subprocess
 import sys
 import time
 
-from . import gates, sealed
+from . import gates, graph, sealed
 from .core import (STATE_DIR, STATUS_LADDER, TYPES, FolderLock, _frozen_shas, _manifest, canonical,
                    card_test_lines, card_tests, claim_body, claim_status, die, digest, eval_command,
                    frozen_list, frozen_script, get_run, inside, log_problems, now, run_files, sections,
@@ -415,6 +415,7 @@ def run_checks(run, strict_numbers=False, status=None):
                  + ", ".join(l.split(":")[0] for l in kit_lines))
     N.extend(link_problems(run, secs))
     N.extend(gates.claim_errors(run, text))
+    N.extend(graph.problems(run))
 
     own_words = strip_comments(text)
     for line in kit_lines:      # a threshold quoted from the frozen card is not a typed result

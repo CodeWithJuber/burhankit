@@ -61,6 +61,7 @@ FILES = """
     src/burhan/contract.py
     src/burhan/core.py
     src/burhan/gates.py
+    src/burhan/graph.py
     src/burhan/guard.py
     src/burhan/hooks.py
     src/burhan/integrity.py

@@ -145,6 +145,7 @@ class RunCase(unittest.TestCase):
         """A run with a verdict for every test. It is built once and then copied."""
         kept = RunCase.judged.get(getattr(self, "schema", None))
         if kept:
+            shutil.rmtree(self.dir / ".burhan", ignore_errors=True)     # vault files are read-only
             shutil.copytree(kept.name, self.dir, dirs_exist_ok=True)
             return
         self.start()

@@ -41,6 +41,10 @@ Runs started by this version have `"schema": 2` in `.burhan/state.json`. Older r
 | `burhan check [--strict-numbers] [--unless-draft]` | Run every machine check. Exit code 1 on any failure. `--unless-draft` says nothing while the claim is a draft, for git hooks |
 | `burhan verify pack` | Write `verification_request.md`: failed tests first, then deviations and what changed since the freeze |
 | `burhan verify record --by NAME --result confirmed\|partly\|refuted [--independent] [--report FILE]` | Record the verifier's outcome. `--independent` needs the report, a file in the run folder; its hash is stored |
+| `burhan hypothesis add "..." [--keep-both REASON]` | Record a hypothesis as `H1`, `H2` ... One that is close to a recorded one is refused until you say why both are needed |
+| `burhan hypothesis retire H1 --reason "..."` | Set a hypothesis aside. It stays on record |
+| `burhan link FROM RELATION TO [--remove --reason "..."]` | Link a test, an assumption, a source or a hypothesis to a hypothesis, like `burhan link S1 tests H1` |
+| `burhan graph [--mermaid \| --json]` | Every hypothesis, how it stands and why, with its tests, numbers, assumptions and sources |
 | `burhan stats compare --a 1,2,3 --b 2,3,4 [--paired]` | Mean difference with a t interval, a bootstrap interval, a permutation p, effect size and spread. `b` is the baseline |
 | `burhan stats paired-binary --a 1,1,0 --b 1,0,0` | The same tasks passed or failed under two methods: exact McNemar test, with ties counted |
 | `burhan stats wilson --passed 8 --total 10` | A pass rate with its Wilson interval |
@@ -123,6 +127,103 @@ What this does and does not do:
   `gzip -dc .burhan/vault/HASH.gz > FILE`. The hash is in the note.
 
 Runs from before version 0.2 keep their sealed files in place, as before.
+
+## Hypotheses and the graph
+
+This part is optional. A run that records no hypothesis is checked as before.
+
+Record each hypothesis and link its tests before the evaluation:
+
+```bash
+burhan hypothesis add "B has a lower error than A on held-out data"
+burhan link S1 tests H1
+burhan link K1 tests H1
+burhan graph
+```
+
+These links are typed by you. Any other pair is refused.
+
+| Link | From | To |
+| --- | --- | --- |
+| `tests` | a test on the card | a hypothesis |
+| `assumes` | a hypothesis | an assumption, `A1` |
+| `informs` | a source you logged, by its URL | a hypothesis |
+| `refines`, `replaces`, `competes_with` | a hypothesis | a hypothesis |
+
+`refines` and `replaces` may not go round in a circle. A hypothesis must be retired before another
+one replaces it. Three more links are read from the run and cannot be typed: a ledger id `measures` a
+test (from the verdict), a ledger id is `computed_from` another, and the claim `rests_on` a test
+(from `[tests: S1]`).
+
+How a hypothesis stands is worked out from its tests each time. It is never typed or stored.
+
+| Standing | When |
+| --- | --- |
+| refuted | A linked kill test fired |
+| stale | A verdict it needs is out of date |
+| open | A linked test has no verdict, or none of its tests can speak for it |
+| mixed | Every test is judged and no kill test fired, but another test failed |
+| supported | Every test passed, and at least one is a success test or a prediction |
+
+A kill test that did not fire, and a must-not-move test that held, do not support a hypothesis. They
+only leave it alive. Only a kill test refutes: a failed success test means the effect did not reach
+its threshold.
+
+A test linked after the evaluation has run can count against a hypothesis and never for it,
+because the result could already be known. After the evaluation no `tests` link can be removed.
+
+Once a hypothesis is recorded, `burhan check` also reports:
+
+- a test on the frozen card that is linked to no hypothesis. A fired kill test that nobody linked
+  would otherwise leave its hypothesis looking supported;
+- a claim that rests on a test of a refuted or retired hypothesis. The test may still carry the claim
+  if it was also linked, before the evaluation, to a hypothesis that stands;
+- a hypothesis named by its id under Claim or Measured that has no test;
+- a link to something that is no longer there, and a circle.
+
+In `--json`, node ids carry their kind, such as `test:S1` and `evidence:E1`, because a ledger id may be
+the same word as a test id.
+
+### Close hypotheses
+
+`burhan hypothesis add` compares the new text with every recorded one, retired ones too. It compares
+content words, so it knows English word forms only. When 65% or more of the words are shared and nothing
+below applies, the two are called close. It does not refuse, and says what it saw, when:
+
+- one says the opposite: "raises" and "lowers", "more" and "fewer", "helps" and "does not help";
+- the sides are swapped: "A beats B" and "B beats A". "A is faster than B" and "B is slower than A" are close;
+- a number, a unit or a name differs, or one word or phrase stands in the place of another.
+
+When fewer words are shared, but at least 40%, it shows the nearest one and leaves the decision to you.
+
+The check was measured on 140 pairs of sentences in `tests/test_graph.py`. One half was used to set it up.
+These are the results of a single run on the other half, 10 pairs of each kind:
+
+| What it said | Precision | Recall |
+| --- | --- | --- |
+| close | 15 of 15 | 15 of 20 |
+| close, near duplicates only | | 10 of 10 |
+| close, paraphrases only | | 5 of 10 |
+| opposite | 10 of 10 | 10 of 10 |
+| sides swapped | 9 of 10 | 9 of 10 |
+| another number or unit | 10 of 10 | 10 of 10 |
+
+None of the 50 pairs that differ was called close: 10 each of opposite, swapped, another number, same topic
+with another claim, and unrelated. Read this with care:
+
+- **It misses half of the paraphrases.** "Pair programming slows delivery" and "Teams that program in pairs
+  take longer to ship" are not caught. One of the five misses was wrongly called swapped.
+- The same author wrote the pairs and the rules, and the sentences are short. Expect worse results on
+  your own. Long hypotheses in one project share many words, so some will be refused without need.
+- 0 of 50 still allows a true rate of false alarms of about 6%.
+- A synonym in the place of one word ("errors" and "mistakes") is reported as a difference, not as a duplicate.
+- One swapped pair was named by its names instead. That error was corrected after the run.
+
+To catch more paraphrases, install the `model2vec` package and set `BURHAN_MODEL2VEC` to a local folder
+that holds one of its models. It is used only when too few words are shared, and all the guards above
+still apply. The kit downloads nothing: a value that is not a folder is refused with a message, and the words alone
+are compared. With one small public model, the same held-out half gave precision 17 of 17 and recall 17 of 20, with
+7 of 10 paraphrases. The cut-off was set for that model, so another model may need a different one.
 
 ## The ledger
 
@@ -265,7 +366,9 @@ required section. "What failed" holds exactly the lines `burhan failures` writes
 under Claim and Measured ends with the tests it rests on, like `[tests: S1, K1]`, and none of
 those is unknown, failed, missing or stale. No typed numbers. Every placeholder
 resolves, and no `{{` is left over. The word "provisional" when G1 was provisional, and no more than
-five returns from G1 or G2 without a person's decision. Open assumptions listed under Conjecture or Open. Every deviation id reported. Every
+five returns from G1 or G2 without a person's decision. With recorded hypotheses: the checks under
+"Hypotheses and the graph". Open assumptions listed under Conjecture or Open. Every
+deviation id reported. Every
 cited link logged as opened, in full and outside comments. Status recorded by `burhan promote`,
 with its proof still in place. With a lens: a recorded lens line (or written skip) for the root question
 (S0 or S1), for each gate, and for a stuck point when a test failed or a `jump` was made. `burhan gate g1`, `g2` and
