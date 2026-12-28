@@ -557,7 +557,8 @@ class Hooks(VaultCase):
                     "cp -r .burhan /tmp/x", "cp -r . /tmp/x", "tar cf x.tar .", "find .burhan/vault -type f",
                     "python3 -c \"import gzip\" .burhan/vault/a.gz", "cd .burhan/vault && ls", "ls .burhan/held", "zcat < " + blob,
                     "cd .burhan && zcat vault/a.gz", "find . -name '*.gz' -exec zcat {} +", "rg -uuuz x .",
-                    "python3 -c \"import gzip; gzip.open('%s')\"" % blob, "bash -c 'zcat %s'" % blob, "rsync -a . /tmp/x"):
+                    "python3 -c \"import gzip; gzip.open('%s')\"" % blob, "python3 -c \"open(r'C:\\run\\.burhan\\vault\\a.gz')\"",
+                    "bash -c 'zcat %s'" % blob, "rsync -a . /tmp/x"):
             self.assertIn("vault", self.denied("Bash", command=cmd), cmd)
         self.assertIn("vault", self.denied("Read", file_path=str(self.dir / blob)))
         self.assertIn("vault", self.denied("Grep", pattern="x", path=".burhan/vault"))

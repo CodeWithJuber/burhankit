@@ -12,8 +12,8 @@ import shutil
 import sys
 
 from . import integrity, recurse, sealed
-from .core import (STATE_DIR, _line_sha, _log_lines, _prev, die, frozen_list, get_run, inside, log_problems, now, run_files,
-                   sha256)
+from .core import (STATE_DIR, _line_sha, _log_lines, _prev, die, frozen_list, get_run, inside, log_problems, now, patiently,
+                   run_files, sha256)
 from .status import next_step
 
 FOLDER = "checkpoints"
@@ -208,7 +208,7 @@ def _put(run, saved, name):
     tmp, dst = run.root / STATE_DIR / "restoring.tmp", run.root / name
     shutil.copy(saved, tmp)
     dst.parent.mkdir(parents=True, exist_ok=True)
-    shutil.move(tmp, dst)       # in one step, so a file is never half old and half new
+    patiently(lambda: shutil.move(tmp, dst))        # in one step, so a file is never half old and half new
 
 
 def cmd_checkpoint(args):

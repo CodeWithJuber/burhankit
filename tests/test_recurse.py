@@ -5,6 +5,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+from pathlib import Path
 
 from helpers import CARD, ROOT
 from schema2 import NewRun
@@ -393,7 +394,7 @@ class NeverTheParentsEvidence(Tree):
         self.tree()
         self.b("child", "close", "Q1", ok=True)
         self.b("evidence", "add", "E9", "--source", "child_runs/Q1/results.json#b", ok=True)
-        (self.dir / "borrowed.json").symlink_to("child_runs/Q1/results.json")
+        (self.dir / "borrowed.json").symlink_to(Path("child_runs", "Q1", "results.json"))
         self.b("evidence", "add", "E8", "--source", "borrowed.json#b", ok=True)
         self.fails("verdict", "S1", "pass", "--evidence", "E9", says="cannot be judged")
         self.fails("verdict", "S1", "pass", "--evidence", "E8", says="cannot be judged")
@@ -482,7 +483,7 @@ class SealedForTheChildToo(Tree):
             self.assertEqual(find_root(self.dir), self.dir)
             for path in ("../../heldout.json", str(home / "heldout.json"), str(blob)):
                 self.assertIn("sealed", self.refuse("Read", file_path=path), path)
-            for cmd in ("cat ../../heldout.json", "cat %s/heldout.json" % home, "zcat ../../.burhan/vault/*", "zcat %s" % blob,
+            for cmd in ("cat ../../heldout.json", "cat '%s'" % (home / "heldout.json"), "zcat ../../.burhan/vault/*", "zcat '%s'" % blob,
                         "cd ../.. && zcat .burhan/vault/*.gz", "cp -r ../.. /tmp/copy", "zgrep a ../../.burhan/vault/*"):
                 self.assertIn("sealed", self.refuse("Bash", command=cmd), cmd)
             self.assertIn("sealed", self.refuse("Grep", pattern="a", path="../../.burhan/vault"))

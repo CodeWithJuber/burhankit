@@ -119,6 +119,18 @@ def sections(text):
     return out
 
 
+def patiently(action):
+    """Windows refuses to swap or open a file at the moment another command has it open. That passes, so try again."""
+    for _ in range(100):
+        try:
+            return action()
+        except PermissionError:
+            if os.name != "nt":
+                raise
+            time.sleep(0.05)
+    return action()
+
+
 class FolderLock:
     """An advisory lock on a folder. The system drops it when its holder dies, so it can never go stale."""
 
@@ -171,7 +183,7 @@ class Run:
         self.reload()
 
     def reload(self):
-        self.state = json.loads(self.path.read_text(encoding="utf-8"))
+        self.state = json.loads(patiently(lambda: self.path.read_text(encoding="utf-8")))
 
     def pause(self):
         """Let other burhan commands write to the run while a long command works."""
@@ -188,7 +200,7 @@ class Run:
     def _write(self, state):
         tmp = self.path.with_suffix(".tmp")
         tmp.write_text(json.dumps(state, indent=1, sort_keys=True) + "\n", encoding="utf-8")
-        tmp.replace(self.path)
+        patiently(lambda: tmp.replace(self.path))
 
     def log(self, event, **data):
         """Add a line that carries the hash of the line before it. The state keeps the last hash, so

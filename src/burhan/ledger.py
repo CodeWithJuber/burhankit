@@ -10,7 +10,7 @@ import re
 import statistics
 from pathlib import Path
 
-from .core import die, get_run, sha256, strip_comments
+from .core import die, get_run, patiently, sha256, strip_comments
 
 PH_RE = re.compile(r"\{\{\s*([A-Za-z]\w*)\s*(?::([^}]+))?\}\}")
 ID_RE = re.compile(r"[A-Za-z]\w*")
@@ -428,7 +428,7 @@ def _write_ledger(run, ledger):
     p = run.root / "evidence.json"
     tmp = p.with_name(p.name + ".tmp")
     tmp.write_text(json.dumps(ledger, indent=1) + "\n", encoding="utf-8")
-    tmp.replace(p)
+    patiently(lambda: tmp.replace(p))
 
 
 def cmd_evidence(args):

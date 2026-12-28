@@ -3,7 +3,6 @@ import json
 import os
 import shutil
 import signal
-import stat
 import subprocess
 import sys
 import time
@@ -12,6 +11,9 @@ from helpers import ROOT
 from schema2 import NewRun, OldRun
 
 from burhan import checkpoint, core, integrity
+from test_integrity import kill_all
+
+KILL = getattr(signal, "SIGKILL", signal.SIGTERM)     # Windows ends a process at once with either
 
 BURHAN = [sys.executable, str(ROOT / "scripts" / "burhan")]
 LONG = ("import sys, time\nif len(sys.argv) > 1: sys.exit()\nopen('results.json', 'w').write('{\"a\": 1')\n"
@@ -132,12 +134,13 @@ class Restoring(Base):
         self.to_verdicts()
         self.b("checkpoint", ok=True)
         os.chmod(self.dir / "evaluate.py", 0o755)
+        mode = (self.dir / "evaluate.py").stat().st_mode
         first = (self.dir / "claim.md").read_text()
         (self.dir / "claim.md").write_text("Status: draft\nother words\n")
         name = self.state["checkpoints"][-1]["id"]
         self.says("Put back as at " + name, "restore", name)
         self.assertEqual((self.dir / "claim.md").read_text(), first)
-        self.assertEqual(stat.S_IMODE((self.dir / "evaluate.py").stat().st_mode), 0o755)     # untouched: it had not changed
+        self.assertEqual((self.dir / "evaluate.py").stat().st_mode, mode)      # untouched: it had not changed
         last = self.events()[-1]
         self.assertEqual((last["event"], last["checkpoint"], last["files"]), ("restored", name, ["claim.md"]))
         self.b("restore", last["undo"], ok=True)
@@ -302,15 +305,15 @@ class Restoring(Base):
 
 class AfterAKill(Base):
     def kill_during(self, *args, at):
-        """Run a command in a process that dies by SIGKILL just before the call `at`, as in 'Run.log:2' for the second one."""
+        """Run a command in a process that is killed just before the call `at`, as in 'Run.log:2' for the second one."""
         name, _, n = at.partition(":")
         code = ("import os, signal, shutil, sys\nsys.path.insert(0, %r)\nfrom burhan import cli, core, checkpoint\n"
                 "owner = {'Run': core.Run, 'checkpoint': checkpoint}[%r]\nold, left = getattr(owner, %r), [%d]\n"
-                "def new(*a, **k):\n    left[0] -= 1\n    if not left[0]: os.kill(os.getpid(), signal.SIGKILL)\n    return old(*a, **k)\n"
+                "def new(*a, **k):\n    left[0] -= 1\n    if not left[0]: os.kill(os.getpid(), %d)\n    return old(*a, **k)\n"
                 "setattr(owner, %r, new)\nsys.argv = ['burhan', *%r]\ncli.main()\n"
-                % (str(ROOT / "src"), name.split(".")[0], name.split(".")[1], int(n or 1), name.split(".")[1], list(args)))
+                % (str(ROOT / "src"), name.split(".")[0], name.split(".")[1], int(n or 1), KILL, name.split(".")[1], list(args)))
         r = subprocess.run([sys.executable, "-c", code], cwd=self.dir, capture_output=True, text=True)
-        self.assertEqual(r.returncode, -signal.SIGKILL, r.stdout + r.stderr)
+        self.assertEqual(abs(r.returncode), KILL, r.stdout + r.stderr)
 
     def test_nothing_is_reported_about_a_run_that_was_not_cut_short(self):
         self.to_verdicts()
@@ -335,7 +338,7 @@ class AfterAKill(Base):
             if self.state["evals"] and (self.dir / "results.json").is_file():
                 break
             time.sleep(0.1)
-        os.killpg(p.pid, signal.SIGKILL)
+        kill_all(p)
         p.wait()
         out = self.says("evaluation #1 began at", "recover")
         for words in ("was killed before it ended", "It stays on record", "no verdict can rest on it", "may be incomplete: results.json",

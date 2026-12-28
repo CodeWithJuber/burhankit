@@ -7,6 +7,7 @@ import sys
 import tempfile
 import threading
 import time
+import types
 from pathlib import Path
 from unittest import mock
 
@@ -76,13 +77,30 @@ class DataSafety(OldRun):
 
     def test_parallel_commands_do_not_overwrite_each_other(self):
         self.start()
-        ts = [threading.Thread(target=self.b, args=("assume", "add", "note %d" % i)) for i in range(8)]
+        done = []
+        ts = [threading.Thread(target=lambda i=i: done.append(self.b("assume", "add", "note %d" % i))) for i in range(8)]
         for t in ts:
             t.start()
         for t in ts:
             t.join()
+        self.assertEqual([r.stderr for r in done if r.returncode], [])
         self.assertEqual(len(self.state["assumptions"]), 8)
         self.assertEqual(len({a["id"] for a in self.state["assumptions"]}), 8)
+
+
+    def test_a_file_that_another_command_has_open_is_tried_again(self):
+        """Windows only. A command that changed the state died when another one was reading it."""
+        tries = []
+
+        def swap():
+            tries.append(1)
+            if len(tries) < 3:
+                raise PermissionError(13, "in use")
+            return "done"
+        with mock.patch.object(core, "os", types.SimpleNamespace(name="posix")), self.assertRaises(PermissionError):
+            core.patiently(swap)
+        with mock.patch.object(core, "os", types.SimpleNamespace(name="nt")):
+            self.assertEqual(core.patiently(swap), "done")
 
 
 class HookBypass(OldRun):

@@ -205,7 +205,7 @@ def opens_folder(cmd, cwd, folder):
         if folder in (here, *here.parents):
             return True
         hits = {_hit(a, here, folder, tree=True) for a in args + redirects}
-        if hits & {"name", "glob"} or (prog not in TALKERS | SEARCHERS and any(named in a for a in args)):
+        if hits & {"name", "glob"} or (prog not in TALKERS | SEARCHERS and any(named in re.sub(r"[\\/]+", "/", a) for a in args)):
             return True
         left_out = any(a.startswith("--exclude") for a in args) and any(
             a.split("=")[-1].strip("./") == folder.parent.name.strip(".") for a in args)
