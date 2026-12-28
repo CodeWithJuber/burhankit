@@ -63,6 +63,9 @@ Runs started by this version have `"schema": 2` in `.burhan/state.json`. Older r
 | `burhan child park Q1 --reason "..."` | End a child without an answer. The claim must list it under Open |
 | `burhan child list` | The children of this run, how each ended, and the limits |
 | `burhan child limits [--depth N] [--questions N] [--hours H] [--reason "..."]` | Set the limits for the whole tree, in the root run. Raising one while the work is under way needs a reason and is a deviation |
+| `burhan checkpoint [--note "..."] [--list]` | Save the run's own files, or show every checkpoint and whether it can be used. See [Checkpoints](#checkpoints-and-recovery) |
+| `burhan restore CP1` | Put the files of a checkpoint back. What the run did since stays on record |
+| `burhan recover` | After a command was killed: what happened, what was half written, what is safe to do next |
 
 Exit codes: 0 when the command did its work, 1 when a check or a rule refused it, 2 for a command
 or option that does not exist, 130 when it was interrupted. `burhan eval` returns the exit code
@@ -189,6 +192,38 @@ The kit cannot see a script that got a number from a child in some other way. Th
 
 With a lens, a child does not repeat the opening lines of the root. A run writes its `stuck` line before it
 starts its first child, and a child does the same before it starts one.
+
+## Checkpoints and recovery
+
+`burhan checkpoint` makes a folder `.burhan/checkpoints/CP1` with plain copies of the state, the log, the
+card, the claim, the ledger, the lens and novelty notes, and the frozen files up to 2 MB each.
+`manifest.json` there holds the hash of every copy. It also lists every other file of the run with its size
+and hash. Sealed data is never copied.
+
+`burhan freeze` and `burhan eval` make one first, when a saved file has changed since the last. These
+hash at most 50 MB of the files they only list. For the example run a checkpoint takes 14 KB, plus about
+125 bytes for each listed file. Nothing deletes old ones.
+
+`burhan restore CP1` checks every hash, saves the files as they are now, and then puts the card, the claim,
+the ledger, the notes and the frozen files back. The output names the checkpoint that undoes it. A file that
+did not exist at the time of the checkpoint stays.
+
+Restoring does not turn back what the run did:
+
+- The state and the log are not put back. Their copies are there to be read. Evaluations, verdicts,
+  deviations, reviews, verifications, children and the opening of the sealed data all stay.
+- The log gets a `restored` line. A verdict or a verification that no longer fits is stale.
+- A frozen file that changes this way is a deviation, as with `burhan amend`. The evaluation has to run
+  again, and a test on the frozen card cannot disappear.
+- Nothing is restored while an evaluation or a rehearsal runs, when a copy or the log was changed, or when
+  the log no longer begins with the lines the checkpoint saved.
+
+`burhan check` also reports an older state that was copied back by hand, as long as a later checkpoint or
+evaluation file is still in `.burhan`. Someone who removes those too leaves no trace here.
+
+After a crash or a kill, run `burhan recover`. It says what happened, what was half written and what is
+safe to do next. A killed evaluation stays on record as `interrupted`. A command that was killed between
+writing the state and writing the log is named, and a line in the log says so.
 
 ## Hypotheses and the graph
 

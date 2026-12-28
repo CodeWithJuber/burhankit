@@ -57,6 +57,7 @@ FILES = """
     skills/verify/SKILL.md
     src/burhan/__init__.py
     src/burhan/__main__.py
+    src/burhan/checkpoint.py
     src/burhan/cli.py
     src/burhan/contract.py
     src/burhan/core.py
