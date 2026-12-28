@@ -41,6 +41,28 @@
   says what is still missed.
 - `burhan check` warns about numbers under Claim and Measured that the evaluation did not simply measure.
 
+### Sealed data
+
+- `burhan check --without-data` is for a checkout without the held-out data, as in CI. A sealed file that is missing is a
+  warning, and the output says that the data was not checked. A changed file is still an error.
+- Two sealed files with the same content no longer stop the evaluation.
+- A frozen file may have a space in its name. Write it in backticks on the card.
+- A file name that is not UTF-8 is refused with a message before anything is sealed.
+- When a copy of the run lost the permissions of the vault, the check names the command that closes it. On a drive that
+  ignores permissions sealing works, and it says that they protect nothing there.
+- `burhan seal` says to keep a copy of the data outside the folder.
+
+### The hook for shell commands
+
+- It refuses clean-ups that would delete the only copy of the sealed data or a record that git does not hold: `git clean -x`
+  and `-X`, `git stash -u` and `-a`, `find ... -delete`, `find ... | xargs rm`. The message names a way to leave the run out.
+- It looks at the path, not at the file name alone. With `data/test/labels.csv` sealed, `cat data/train/labels.csv` runs.
+- A name in a commit message, in the text of `echo`, in a here-document that goes into a file, in a `grep` pattern or in the
+  text given to `burhan` is no longer a read. When something on the line could run that text, it still counts.
+- It now sees more ways into the vault: `echo "zcat ..." | sh`, `$(...)` inside quotes, a here-document given to `python3`.
+- Reading a long script takes a seventh of the time. One of 6,000 lines came close to the hook's limit of 20 seconds, and
+  a hook that runs out of time lets the command through.
+
 ### Getting started
 
 - The quick start in the README is one whole run that works as it stands. A test runs it.

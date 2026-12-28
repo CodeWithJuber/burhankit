@@ -393,7 +393,7 @@ def _eval_record_problems(run):
     return out
 
 
-def run_checks(run, strict_numbers=False, status=None):
+def run_checks(run, strict_numbers=False, status=None, without_data=False):
     """Every rule the kit can check by machine. Returns (errors, warnings). With `status`, the claim is
     checked as if it already had that status."""
     E, W = [], []
@@ -448,7 +448,7 @@ def run_checks(run, strict_numbers=False, status=None):
                 bad = _verdict_problem(run, v)
                 if bad:
                     N.append("verdict %s has no support: %s" % (tid, bad))
-    E.extend(sealed.problems(run))
+    E.extend(sealed.problems(run, without_data))
     from . import checkpoint, contract, recurse, review    # they read the checks too, so they cannot be imported at the top
     more_errors, more_warnings = contract.problems(run)
     E.extend(review.problems(run, status) + more_errors)
@@ -1079,7 +1079,9 @@ def cmd_check(args):
     status = claim_status(_claim_text(run))
     if args.unless_draft and (status == "draft" or not (run.root / "claim.md").is_file()):
         return
-    errors, warnings = run_checks(run, strict_numbers=args.strict_numbers)
+    errors, warnings = run_checks(run, strict_numbers=args.strict_numbers, without_data=args.without_data)
+    away = sealed.absent(run) if args.without_data else []
+    warnings += ["the sealed data %s is not here, so it was not checked (--without-data)" % f for f in away]
     for w in warnings:
         print("warn  " + w)
     for e in errors:
@@ -1087,7 +1089,7 @@ def cmd_check(args):
     if errors:
         print("\n%d problem(s). The claim is not ready." % len(errors))
         sys.exit(1)
-    print("PASS  every machine check holds. Status on the claim: %s" % status)
+    print("PASS  every machine check holds%s. Status on the claim: %s" % (", but the held-out data was not checked" if away else "", status))
 
 
 def _request(run):
@@ -1262,6 +1264,8 @@ def register(sub):
     p = sub.add_parser("check", help="run every machine check on the run and its claim")
     p.add_argument("--strict-numbers", action="store_true", help="flag every typed number in a run older than schema 2")
     p.add_argument("--unless-draft", action="store_true", help="say nothing while the claim is a draft (for git hooks)")
+    p.add_argument("--without-data", action="store_true",
+                   help="for a checkout without the held-out data, as in CI: a sealed file that is missing is a warning")
     p.set_defaults(fn=cmd_check)
 
     p = sub.add_parser("verify", help="pack a request for an independent verifier, or record the result")
