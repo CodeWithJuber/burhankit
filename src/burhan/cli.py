@@ -20,7 +20,7 @@ import sys
 from pathlib import Path
 
 from . import __version__, contract, gates, graph, hooks, integrity, ledger, lens, review, sealed, stats, status
-from .core import RULES_HEADING, STATE_DIR, TEMPLATES, TYPES, Run, die, now
+from .core import RULES_HEADING, STATE_DIR, TEMPLATES, TYPES, FolderLock, Run, die, now
 
 MODULES = (status, gates, lens, sealed, integrity, ledger, graph, stats, review, contract, hooks)
 TYPE_HINTS = {
@@ -123,6 +123,9 @@ def join_negative_values(argv, parser):
 
 
 def main(argv=None):
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):      # a Windows console may not have every character of a question or a verse
+            stream.reconfigure(errors="backslashreplace")
     ap = Parser(prog="burhan", description="A research kit that will not claim what it has not proved.")
     ap.add_argument("--version", action="version", version="burhan " + __version__)
     sub = ap.add_subparsers(dest="command")
@@ -160,6 +163,8 @@ def main(argv=None):
         die("stopped", 130)
     except OSError as e:
         die("%s%s" % (e.strerror or e, ": %s" % e.filename if e.filename else ""))
+    finally:
+        FolderLock.drop_all()
     return 0
 
 

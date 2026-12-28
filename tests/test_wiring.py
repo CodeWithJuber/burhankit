@@ -1,12 +1,18 @@
 """The contract and the reviews as the other commands see them."""
+from contextlib import redirect_stderr
+import io
+import os
+import subprocess
+import sys
 import unittest
 
 from helpers import ROOT, RunCase
 
-from burhan import integrity, review
-from burhan.core import Run
+from burhan import cli, integrity, review
+from burhan.core import FolderLock, Run
 
-HANDOFF = str(ROOT / "contracts" / "vectors" / "valid" / "handoff-smallest.json")
+VECTORS = ROOT / "contracts" / "vectors"
+HANDOFF = str(VECTORS / "valid" / "handoff-smallest.json")
 
 
 class Wiring(RunCase):
@@ -35,8 +41,25 @@ class Wiring(RunCase):
         self.assertIn("reported material I1: handoff", self.b("status", ok=True).stdout)
 
     def test_init_from_a_bad_file_leaves_no_run(self):
-        self.b("init", "--from", HANDOFF.replace("valid/handoff-smallest", "invalid/nan"), ok=False)
+        self.b("init", "--from", str(VECTORS / "invalid" / "nan.json"), ok=False)
         self.assertFalse((self.dir / ".burhan").exists())
+
+    def test_a_console_without_the_characters_does_not_stop_a_command(self):
+        """A Windows console uses an old code page. The import was stored, and then the command died on its own message."""
+        self.b("init", "--lens", "none", ok=True)
+        r = subprocess.run([sys.executable, str(ROOT / "scripts" / "burhan"), "hypothesis", "add", "\u0628\u0631\u0647\u0627\u0646 lowers the error"],
+                           cwd=self.dir, capture_output=True, env={**os.environ, "PYTHONIOENCODING": "cp1252"})
+        self.assertEqual((r.returncode, r.stderr), (0, b""))
+        self.assertIn(b"\\u0628", r.stdout)
+
+    def test_a_refused_command_gives_the_run_back(self):
+        self.b("init", "--lens", "none", ok=True)
+        with self.assertRaises(SystemExit) as stopped, redirect_stderr(io.StringIO()):
+            cli.main(["seal", "--dir", str(self.dir), "no-such-file.csv"])
+        self.assertTrue(stopped.exception.code)
+        self.assertFalse(FolderLock.held)
+        self.assertTrue(FolderLock(self.dir / ".burhan").take(wait=False))
+        FolderLock.drop_all()
 
     def test_an_agent_may_not_decide(self):
         for cmd in ("burhan review approve claim", "burhan review reject claim", "script -qc 'burhan review reject g1' /dev/null"):

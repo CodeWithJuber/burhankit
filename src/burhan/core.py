@@ -121,8 +121,16 @@ def sections(text):
 class FolderLock:
     """An advisory lock on a folder. The system drops it when its holder dies, so it can never go stale."""
 
+    held = set()
+
     def __init__(self, path):
         self.path, self.fd = Path(path), None
+
+    @classmethod
+    def drop_all(cls):
+        """For a caller that goes on after a command, such as a test: Windows cannot delete a file that is open."""
+        for lock in list(cls.held):
+            lock.drop()
 
     def take(self, wait=True):
         """Returns False when another process holds the lock and wait is off."""
@@ -134,6 +142,7 @@ class FolderLock:
                 else:
                     msvcrt.locking(fd, msvcrt.LK_LOCK if wait else msvcrt.LK_NBLCK, 1)
                 self.fd = fd
+                self.held.add(self)
                 return True
             except OSError:
                 if not wait:
@@ -150,6 +159,7 @@ class FolderLock:
                 fcntl.flock(self.fd, fcntl.LOCK_UN)     # also frees it for a child that inherited it
             os.close(self.fd)
             self.fd = None
+            self.held.discard(self)
 
 
 class Run:
@@ -286,7 +296,7 @@ def get_run(args):
         run = Run(root)
     except ValueError as e:
         die("%s cannot be read: %s" % (root / STATE_DIR / "state.json", e))
-    run.resume()    # one command at a time; the lock is dropped when the process ends
+    run.resume()    # one command at a time; the lock is dropped when the command ends
     if sealed._held_dir(run).is_dir():
         rehearsal = sealed._rehearsal_lock(run)
         if rehearsal.take(wait=False):     # nobody is rehearsing: a rehearsal died
