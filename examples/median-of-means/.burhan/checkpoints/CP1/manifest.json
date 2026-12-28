@@ -1,0 +1,64 @@
+{
+ "files": {
+  "card.md": {
+   "bytes": 2828,
+   "sha": "c6a905368761a46ffc23bbc3113d4311a324b068aba997481144ea967c8651ac"
+  },
+  "claim.md": {
+   "bytes": 1488,
+   "sha": "876e2d00019f223293a533fd7bcd24feb8732c8661886b0004bc082e790c4ba8"
+  },
+  "estimators.py": {
+   "bytes": 494,
+   "sha": "651a8f363f09ec24aae04dfb45ce815a124f760508840bfb1aa4d71c9a1a5dee"
+  },
+  "evaluate.py": {
+   "bytes": 1106,
+   "sha": "79b7331b017e26d72bd994d4258c1a360cb956b4530a745ecdc5eec22c761f62"
+  },
+  "evidence.json": {
+   "bytes": 3,
+   "sha": "ca3d163bab055381827226140568f3bef7eaac187cebd76878e0b63e9e442356"
+  },
+  "novelty.md": {
+   "bytes": 605,
+   "sha": "f83075a12e458fdf35a36debb3f10c4f75e548f90cacf7dc3649c96d09c3bfcd"
+  }
+ },
+ "id": "CP1",
+ "not_saved": {
+  "AGENTS.md": {
+   "bytes": 7258,
+   "sha": "d2ab36187d5d3802ab29f02afeb76b9a841b6521408c51b06ad49dee21931988"
+  },
+  "data/dev.json": {
+   "bytes": 168844,
+   "sha": "2e1529765c2dc9613173ed4d42eed30acfd765890872199da1fbee0177f802bd"
+  },
+  "data/heldout.json.sealed": {
+   "bytes": 380,
+   "sha": "e5d55f70d0e817394a6a5f9765fc2f8643966b30c530a1a6041d8dd176e25d37"
+  },
+  "explore.py": {
+   "bytes": 584,
+   "sha": "a2a92c258707aae48cda37f5853cb87b689fddacb3074df9d0de5415b3b394bb"
+  },
+  "make_data.py": {
+   "bytes": 769,
+   "sha": "d3c77d1be22a86185c6976d95cab243bc2d46cfaf0b0c3f985d50a56b953a174"
+  },
+  "results.json": {
+   "bytes": 681,
+   "sha": "9600e3b26dd342c507b52d17d602d5738d82d260936be0deb2da2f5a689fbd07"
+  }
+ },
+ "note": "before the freeze",
+ "record": {
+  "log.jsonl": "bcab63dc3e0b7f13dc7d7d3eeac40ccfbaa4cc7433734d709b586c84df38da53",
+  "state.json": "496188bf4d8f450815d852da2a7f4a722b03b1ad8700b793c031509204543b87"
+ },
+ "sealed": {
+  "data/heldout.json": "873357023629bdf2a17b6201f99f32f5b4fe0fab3157668e5467f970cb3d2d65"
+ },
+ "time": "2026-12-28T01:15:26Z"
+}

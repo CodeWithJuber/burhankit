@@ -1,11 +1,12 @@
-"""The frozen evaluation. Opens the held-out trials once and writes results.json."""
+"""The frozen evaluation: python3 evaluate.py DATA. It writes results.json."""
 import json
 import statistics
+import sys
 
 from estimators import K_BLOCKS, median_of_means, plain_mean
 
 FOLDS = 4
-data = json.load(open("data/heldout.json"))
+data = json.load(open(sys.argv[1]))
 out = {"k_blocks": K_BLOCKS, "trials_per_distribution": len(data["heavy"]), "folds": FOLDS}
 for dist in ("heavy", "gauss"):
     e_mean = [abs(plain_mean(t)) for t in data[dist]]

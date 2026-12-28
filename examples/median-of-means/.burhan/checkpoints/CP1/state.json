@@ -1,0 +1,67 @@
+{
+ "assumptions": [
+  {
+   "id": "A1",
+   "status": "open",
+   "text": "Trials are independent draws from the stated distributions",
+   "time": "2026-12-28T01:15:26Z"
+  },
+  {
+   "id": "A2",
+   "status": "open",
+   "text": "The result carries over to tail indices other than 1.5 and sample sizes other than 50",
+   "time": "2026-12-28T01:15:26Z"
+  }
+ ],
+ "created": "2026-12-28T01:15:17Z",
+ "deviations": [],
+ "dry": [
+  {
+   "cmd": [
+    "python3",
+    "evaluate.py",
+    "data/dev.json"
+   ],
+   "exit": 0,
+   "files": {
+    "estimators.py": "651a8f363f09ec24aae04dfb45ce815a124f760508840bfb1aa4d71c9a1a5dee",
+    "evaluate.py": "79b7331b017e26d72bd994d4258c1a360cb956b4530a745ecdc5eec22c761f62"
+   },
+   "log": ".burhan/dry_1.log",
+   "n": 1,
+   "seconds": 0.0,
+   "time": "2026-12-28T01:15:26Z"
+  }
+ ],
+ "evals": [],
+ "gates": {},
+ "lens": "none",
+ "log": {
+  "head": "e238522163a227068a7e9fed3f79ebe7f82ce5b84d832de05cce6ba8b94a5f0e",
+  "lines": 5
+ },
+ "loops": 0,
+ "mode": "pilot",
+ "schema": 2,
+ "seal_times": {
+  "data/heldout.json": {
+   "sealed": "2026-12-28T01:15:26Z",
+   "seconds_unsealed": 8
+  }
+ },
+ "sealed": {
+  "data/heldout.json": "873357023629bdf2a17b6201f99f32f5b4fe0fab3157668e5467f970cb3d2d65"
+ },
+ "sources": [],
+ "type": "empirical",
+ "vault": {
+  "data/heldout.json": {
+   "blob": "873357023629bdf2a17b6201f99f32f5b4fe0fab3157668e5467f970cb3d2d65.gz",
+   "mode": 420,
+   "mtime_ns": 1798420517256382351,
+   "size": 168936
+  }
+ },
+ "verdicts": {},
+ "version": "0.2.0"
+}

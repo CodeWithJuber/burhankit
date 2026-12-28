@@ -1,34 +1,76 @@
 {
  "E1": {
   "note": "plain mean, heavy-tailed, held-out",
-  "source": "results.json#heavy.mean_error"
+  "source": "results.json#heavy.mean_error",
+  "sha": "ae61e61083377947d83998a33ebd3b6e283d951e70a98826a058d480e84f2e57",
+  "origin": "eval:1"
  },
  "E2": {
   "note": "median-of-means, heavy-tailed, held-out",
-  "source": "results.json#heavy.mom_error"
+  "source": "results.json#heavy.mom_error",
+  "sha": "ae61e61083377947d83998a33ebd3b6e283d951e70a98826a058d480e84f2e57",
+  "origin": "eval:1"
  },
  "E3": {
   "note": "percent reduction on heavy-tailed trials",
   "expr": "100 * (1 - E2 / E1)"
  },
  "E4": {
-  "note": "",
-  "source": "results.json#heavy.folds_where_mom_is_better"
+  "note": "heavy-tailed folds won by median-of-means, of 4",
+  "source": "results.json#heavy.folds_where_mom_is_better",
+  "sha": "ae61e61083377947d83998a33ebd3b6e283d951e70a98826a058d480e84f2e57",
+  "origin": "eval:1"
  },
  "E5": {
-  "note": "",
-  "source": "results.json#gauss.mean_error"
+  "note": "plain mean, Gaussian, held-out",
+  "source": "results.json#gauss.mean_error",
+  "sha": "ae61e61083377947d83998a33ebd3b6e283d951e70a98826a058d480e84f2e57",
+  "origin": "eval:1"
  },
  "E6": {
-  "note": "",
-  "source": "results.json#gauss.mom_error"
+  "note": "median-of-means, Gaussian, held-out",
+  "source": "results.json#gauss.mom_error",
+  "sha": "ae61e61083377947d83998a33ebd3b6e283d951e70a98826a058d480e84f2e57",
+  "origin": "eval:1"
  },
  "E7": {
   "note": "percent cost on Gaussian trials",
   "expr": "100 * (E6 / E5 - 1)"
  },
  "E8": {
-  "note": "",
-  "source": "results.json#gauss.folds_where_mom_is_better"
+  "note": "Gaussian folds won by median-of-means, of 4",
+  "source": "results.json#gauss.folds_where_mom_is_better",
+  "sha": "ae61e61083377947d83998a33ebd3b6e283d951e70a98826a058d480e84f2e57",
+  "origin": "eval:1"
+ },
+ "C1": {
+  "note": "the limit on the cost that M1 sets on the card",
+  "const": 10
+ },
+ "E9": {
+  "note": "number of blocks",
+  "source": "results.json#k_blocks",
+  "sha": "ae61e61083377947d83998a33ebd3b6e283d951e70a98826a058d480e84f2e57",
+  "origin": "eval:1"
+ },
+ "E10": {
+  "note": "held-out trials per distribution",
+  "source": "results.json#trials_per_distribution",
+  "sha": "ae61e61083377947d83998a33ebd3b6e283d951e70a98826a058d480e84f2e57",
+  "origin": "eval:1"
+ },
+ "E11": {
+  "note": "held-out folds",
+  "source": "results.json#folds",
+  "sha": "ae61e61083377947d83998a33ebd3b6e283d951e70a98826a058d480e84f2e57",
+  "origin": "eval:1"
+ },
+ "C2": {
+  "note": "samples in one trial, set in make_data.py",
+  "const": 50
+ },
+ "C3": {
+  "note": "tail index, set in make_data.py",
+  "const": 1.5
  }
 }

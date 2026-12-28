@@ -78,6 +78,14 @@ class Flow(RunCase):
         self.b("check", ok=True)
         self.b("render", ok=True)
         self.assertIn("25.0%", (self.dir / "claim.rendered.md").read_text())
+        p = self.dir / "claim.md"
+        p.write_text(p.read_text().replace("## Scope\n", "## Scope\nOnly on this machine. "))
+        self.assertIn("claim.rendered.md does not show the claim", self.b("check", ok=False).stdout)
+        self.b("render", ok=True)
+        self.b("check", ok=True)
+        self.b("promote", "draft", ok=True)
+        self.assertIn("Status: draft", (self.dir / "claim.rendered.md").read_text())
+        self.b("check", ok=True)
         self.claim(status="independently_checked")        # status needs a verifier
         r = self.b("check", ok=False)
         self.assertIn("separate verifier", r.stdout)

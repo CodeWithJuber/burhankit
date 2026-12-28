@@ -33,6 +33,7 @@ evidence. The rules now number 23, the same in `docs/rules.md`, in every run and
 - A test may carry its threshold as a rule, `{pass if E3 >= 10}`, and the tool gives the verdict.
 - A ledger entry keeps the hash and the origin of its file. The rendered claim marks constants, exploratory numbers and
   numbers from typed input.
+- `burhan check` compares `claim.rendered.md` with the claim, so the page people read cannot keep old text.
 - `burhan failures` writes the failed tests into the claim.
 - Statistics: strict input, a t interval as the one to report, exact permutation tests where possible,
   `paired-binary`, `wilson` and `seeds-items`. The measured coverage of each interval is in `docs/cli.md`.

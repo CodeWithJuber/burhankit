@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from . import contract, recurse, review
 from .core import STATUS_LADDER, _status_lines, claim_status, die, get_run, now, rules_file, with_status
+from .ledger import render_claim
 from .lens import lens_done, lens_on
 from .integrity import (HUMAN_LEVELS, _needs_rehearsal, eval_problem, human_review, last_eval, run_checks,
                         stale_verdicts, stale_verification, subject_sha)
@@ -118,6 +119,9 @@ def cmd_promote(args):
     if level in HUMAN_LEVELS:
         record["review"] = human_review(run, level)
     p.write_text(with_status(text, level), encoding="utf-8")
+    page = run.root / "claim.rendered.md"
+    if page.is_file():      # it carries the status too
+        page.write_text(render_claim(run), encoding="utf-8")
     st.setdefault("promotions", []).append(record)
     run.save()
     run.log("promote", **record)

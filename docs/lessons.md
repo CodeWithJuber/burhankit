@@ -141,3 +141,4 @@ not by a run that went wrong.
 | Ten hypotheses could say the same thing in other words, or a refuted one could still carry the claim | Hypotheses are recorded and linked to their tests. A close one needs a reason, and a claim may not rest on a refuted one |
 | "Treat the stuck part as its own run" had no limit and no record, and nothing kept a part's answer from passing for the parent's own measurement | A child run counts against limits for the whole tree, and its answer is only reported to the parent |
 | Files were read in the encoding of the machine, so a card with Arabic or Urdu text broke on Windows | Every text file is read and written as UTF-8, and the tests fail on a call that leaves the encoding out |
+| A claim was corrected after its review, and the page with the numbers filled in still showed the old text | `burhan check` compares `claim.rendered.md` with the claim, and `burhan promote` writes it again |

@@ -3,102 +3,296 @@
   {
    "evidence": "make_data.py draws every sample from one seeded generator with no reuse",
    "id": "A1",
-   "resolved": "2026-12-02T11:13:09Z",
+   "resolved": "2026-12-28T01:15:40Z",
    "status": "sourced",
    "text": "Trials are independent draws from the stated distributions",
-   "time": "2026-12-02T11:13:09Z"
+   "time": "2026-12-28T01:15:26Z"
   },
   {
    "id": "A2",
    "status": "open",
    "text": "The result carries over to tail indices other than 1.5 and sample sizes other than 50",
-   "time": "2026-12-02T11:13:09Z"
+   "time": "2026-12-28T01:15:26Z"
+  },
+  {
+   "id": "A3",
+   "status": "open",
+   "text": "the size of the gain also holds for other shapes with the same tail index, above all skewed ones",
+   "time": "2026-12-28T01:24:54Z"
   }
  ],
- "created": "2026-12-02T11:13:09Z",
+ "checkpoints": [
+  {
+   "auto": true,
+   "id": "CP1",
+   "manifest_sha": "b189a00ead23a075dec27010d6dfe541a2cb20b0ac3a55b16b7b9b9ca7be7965",
+   "note": "before the freeze",
+   "time": "2026-12-28T01:15:26Z"
+  }
+ ],
+ "created": "2026-12-28T01:15:17Z",
  "deviations": [],
+ "dry": [
+  {
+   "cmd": [
+    "python3",
+    "evaluate.py",
+    "data/dev.json"
+   ],
+   "exit": 0,
+   "files": {
+    "estimators.py": "651a8f363f09ec24aae04dfb45ce815a124f760508840bfb1aa4d71c9a1a5dee",
+    "evaluate.py": "79b7331b017e26d72bd994d4258c1a360cb956b4530a745ecdc5eec22c761f62"
+   },
+   "log": ".burhan/dry_1.log",
+   "n": 1,
+   "seconds": 0.0,
+   "time": "2026-12-28T01:15:26Z"
+  }
+ ],
  "evals": [
   {
    "cmd": [
     "python3",
-    "evaluate.py"
+    "evaluate.py",
+    "data/heldout.json"
    ],
    "exit": 0,
+   "frozen": {
+    "card.md": "c6a905368761a46ffc23bbc3113d4311a324b068aba997481144ea967c8651ac",
+    "estimators.py": "651a8f363f09ec24aae04dfb45ce815a124f760508840bfb1aa4d71c9a1a5dee",
+    "evaluate.py": "79b7331b017e26d72bd994d4258c1a360cb956b4530a745ecdc5eec22c761f62"
+   },
    "log": ".burhan/eval_1.log",
+   "manifest": ".burhan/eval_1.json",
+   "manifest_sha": "1e60c9f1116defa1e28eaa087d5e0cd41d4e1cc254d5aaed8541eaf01cb029ec",
    "n": 1,
+   "outputs": {
+    "results.json": "ae61e61083377947d83998a33ebd3b6e283d951e70a98826a058d480e84f2e57"
+   },
+   "sealed": {
+    "data/heldout.json": "873357023629bdf2a17b6201f99f32f5b4fe0fab3157668e5467f970cb3d2d65"
+   },
    "seconds": 0.0,
-   "time": "2026-12-02T11:13:10Z"
+   "started": "2026-12-28T01:15:30Z",
+   "status": "finished",
+   "time": "2026-12-28T01:15:30Z"
   }
  ],
  "freeze": {
+  "command": [
+   "python3",
+   "evaluate.py",
+   "data/heldout.json"
+  ],
   "files": {
    "card.md": {
-    "sha": "46f775da6c7dd5b734e5ce2193aa7876495c6f235e4006cf621a78f3603d73ff",
+    "first_sha": "c6a905368761a46ffc23bbc3113d4311a324b068aba997481144ea967c8651ac",
+    "sha": "c6a905368761a46ffc23bbc3113d4311a324b068aba997481144ea967c8651ac",
     "unlocked": false
    },
    "estimators.py": {
+    "first_sha": "651a8f363f09ec24aae04dfb45ce815a124f760508840bfb1aa4d71c9a1a5dee",
     "sha": "651a8f363f09ec24aae04dfb45ce815a124f760508840bfb1aa4d71c9a1a5dee",
     "unlocked": false
    },
    "evaluate.py": {
-    "sha": "917c81f4e99f29304452cb2e1d50f309bb8b7d4f331646ed313042b1e87fb137",
+    "first_sha": "79b7331b017e26d72bd994d4258c1a360cb956b4530a745ecdc5eec22c761f62",
+    "sha": "79b7331b017e26d72bd994d4258c1a360cb956b4530a745ecdc5eec22c761f62",
     "unlocked": false
    }
   },
+  "files_present": 12,
   "tests": {
-   "K1": "we are wrong if median-of-means is not better than the mean on all 4 held-out folds of heavy-tailed trials.",
-   "M1": "on held-out Gaussian trials, median-of-means error is no more than 10% above the mean's.",
-   "P1": "the cost on Gaussian trials is between 10% and 25%.",
-   "S1": "on held-out heavy-tailed trials, median-of-means error is at least 50% below the mean's."
+   "K1": "we are wrong if median-of-means is not better than the mean on all 4 held-out folds of heavy-tailed trials. {pass if E4 >= 4}",
+   "M1": "on held-out Gaussian trials, median-of-means error is no more than 10% above the mean's. {pass if E7 <= 10}",
+   "P1": "the cost on Gaussian trials is between 10% and 25%. {pass if E7 >= 10 and E7 <= 25}",
+   "S1": "on held-out heavy-tailed trials, median-of-means error is at least 50% below the mean's. {pass if E3 >= 50}"
   },
-  "time": "2026-12-02T11:13:10Z"
+  "time": "2026-12-28T01:15:26Z"
  },
  "gates": {},
  "lens": "none",
+ "log": {
+  "head": "3db0e29a29bce7e3ab41d85c2cd6ab0d8abd26cfe86bacf5bf74ff65b283cff0",
+  "lines": 36
+ },
  "loops": 0,
  "mode": "pilot",
+ "pack": {
+  "rests_on": {
+   "C1": "8662db67d24bfa453f39df5400c0c644b813796afd6182e8ccd84b345d829c63",
+   "C2": "1f72634c347eec2f9597efd39487aea579821861dcd5d2c6236fe8126bb1c99a",
+   "C3": "c5ca97b51d91d6de8a5b3f718dce021611386b5c8ce23deed80f74ea45f4c805",
+   "E1": "c171d4c8c466579a8f0913eafe27437f6506984cd10533c9d7f147c989bc3e71",
+   "E10": "e84ee58a75bd3b2f8aabfb7899fb3f508190a42659b87cfe88f5f026373be854",
+   "E11": "44b287fb1e47e640dc76d4e86965c62d3490a108287565be459f0fce830f2427",
+   "E2": "4b64fa1098534da6979a9b76986db896801666d5e6a5547c944943378899526a",
+   "E3": "5791866194f6d8f8bb4d0934e8337d9087b7f7d31897d9b64f920806d8a6b46e",
+   "E4": "e8afb122b03d62b2c0c21ba74d340e8e52355dbe9ee98fe6989a9e988a0200a1",
+   "E5": "b8f7b18e0a1b5a2bd5c14de4dce28da1d74eaedcfe4ac33940a8582cd3cbe87a",
+   "E6": "b91d5f9943fcb680d5c80448a608090563f7c8c7220b896c572f890889aa556f",
+   "E7": "577ea05990e591862921a469e6ee70ec9725ae675bdf5a7e0c10ebafeb25050e",
+   "E8": "8659192d24e745966549465e7676e00ae1e5179a63e45ae87976ddb1e308c686",
+   "E9": "ed7e9a6c5f890a54b17c3873f172cdd4018cbbf510ecbd2045f3a2980ea4f0f3",
+   "card.md": "c6a905368761a46ffc23bbc3113d4311a324b068aba997481144ea967c8651ac",
+   "estimators.py": "651a8f363f09ec24aae04dfb45ce815a124f760508840bfb1aa4d71c9a1a5dee",
+   "evaluate.py": "79b7331b017e26d72bd994d4258c1a360cb956b4530a745ecdc5eec22c761f62",
+   "results.json": "ae61e61083377947d83998a33ebd3b6e283d951e70a98826a058d480e84f2e57",
+   "the claim": "32c1ecc5b2b3b0d68ad852b19fc4b09f123ea65c832718cb043c2c14774879c1",
+   "the evaluation": "dafb9df3f7305ee58213bf91d7c0ebeec1469a0d49bc666026cde6258c4eaf81",
+   "the frozen tests": "b37186d05cacfbf04167c9620059647e6ac474b34280b5d2324608dfb6b96360",
+   "the verdicts": "19a97c02fd28267d609c8bdedfb52e643d892601472caf41afc99bd86112c7c5"
+  },
+  "time": "2026-12-28T01:25:02Z"
+ },
+ "promotions": [
+  {
+   "evaluation": {
+    "manifest_sha": "1e60c9f1116defa1e28eaa087d5e0cd41d4e1cc254d5aaed8541eaf01cb029ec",
+    "n": 1
+   },
+   "level": "claimed",
+   "subject_sha": "bf9a8ff758b2df916c131d0e5450c45671b0d34963edc30ae03aca6ecc1c6de9",
+   "time": "2026-12-28T01:15:42Z"
+  }
+ ],
+ "schema": 2,
+ "seal_times": {
+  "data/heldout.json": {
+   "sealed": "2026-12-28T01:15:26Z",
+   "seconds_unsealed": 8
+  }
+ },
  "sealed": {
-  "data/heldout.json": "383c3ce12c41f4884c62c327d5f70efea0e7967c8d7f61d1f4e916c4b490b622"
+  "data/heldout.json": "873357023629bdf2a17b6201f99f32f5b4fe0fab3157668e5467f970cb3d2d65"
  },
  "sources": [],
  "type": "empirical",
+ "unsealed": "2026-12-28T01:15:30Z",
+ "vault": {
+  "data/heldout.json": {
+   "blob": "873357023629bdf2a17b6201f99f32f5b4fe0fab3157668e5467f970cb3d2d65.gz",
+   "mode": 420,
+   "mtime_ns": 1798420517256382351,
+   "size": 168936
+  }
+ },
  "verdicts": {
   "K1": {
+   "by_rule": true,
    "evidence": [
     "E4"
    ],
    "manual": "",
-   "note": "did not fire: better on all 4 folds",
+   "note": "",
+   "rests_on": {
+    "E4": "e8afb122b03d62b2c0c21ba74d340e8e52355dbe9ee98fe6989a9e988a0200a1",
+    "card.md": "c6a905368761a46ffc23bbc3113d4311a324b068aba997481144ea967c8651ac",
+    "estimators.py": "651a8f363f09ec24aae04dfb45ce815a124f760508840bfb1aa4d71c9a1a5dee",
+    "evaluate.py": "79b7331b017e26d72bd994d4258c1a360cb956b4530a745ecdc5eec22c761f62",
+    "results.json": "ae61e61083377947d83998a33ebd3b6e283d951e70a98826a058d480e84f2e57",
+    "the evaluation": "dafb9df3f7305ee58213bf91d7c0ebeec1469a0d49bc666026cde6258c4eaf81",
+    "the frozen tests": "b37186d05cacfbf04167c9620059647e6ac474b34280b5d2324608dfb6b96360"
+   },
    "result": "pass",
-   "time": "2026-12-02T11:13:32Z"
+   "time": "2026-12-28T01:15:41Z"
   },
   "M1": {
-   "evidence": [
-    "E7"
-   ],
-   "manual": "",
-   "note": "cost above the 10 limit",
-   "result": "fail",
-   "time": "2026-12-02T11:13:32Z"
-  },
-  "P1": {
+   "by_rule": true,
    "evidence": [
     "E7"
    ],
    "manual": "",
    "note": "",
+   "rests_on": {
+    "E5": "b8f7b18e0a1b5a2bd5c14de4dce28da1d74eaedcfe4ac33940a8582cd3cbe87a",
+    "E6": "b91d5f9943fcb680d5c80448a608090563f7c8c7220b896c572f890889aa556f",
+    "E7": "577ea05990e591862921a469e6ee70ec9725ae675bdf5a7e0c10ebafeb25050e",
+    "card.md": "c6a905368761a46ffc23bbc3113d4311a324b068aba997481144ea967c8651ac",
+    "estimators.py": "651a8f363f09ec24aae04dfb45ce815a124f760508840bfb1aa4d71c9a1a5dee",
+    "evaluate.py": "79b7331b017e26d72bd994d4258c1a360cb956b4530a745ecdc5eec22c761f62",
+    "results.json": "ae61e61083377947d83998a33ebd3b6e283d951e70a98826a058d480e84f2e57",
+    "the evaluation": "dafb9df3f7305ee58213bf91d7c0ebeec1469a0d49bc666026cde6258c4eaf81",
+    "the frozen tests": "b37186d05cacfbf04167c9620059647e6ac474b34280b5d2324608dfb6b96360"
+   },
+   "result": "fail",
+   "time": "2026-12-28T01:15:41Z"
+  },
+  "P1": {
+   "by_rule": true,
+   "evidence": [
+    "E7"
+   ],
+   "manual": "",
+   "note": "",
+   "rests_on": {
+    "E5": "b8f7b18e0a1b5a2bd5c14de4dce28da1d74eaedcfe4ac33940a8582cd3cbe87a",
+    "E6": "b91d5f9943fcb680d5c80448a608090563f7c8c7220b896c572f890889aa556f",
+    "E7": "577ea05990e591862921a469e6ee70ec9725ae675bdf5a7e0c10ebafeb25050e",
+    "card.md": "c6a905368761a46ffc23bbc3113d4311a324b068aba997481144ea967c8651ac",
+    "estimators.py": "651a8f363f09ec24aae04dfb45ce815a124f760508840bfb1aa4d71c9a1a5dee",
+    "evaluate.py": "79b7331b017e26d72bd994d4258c1a360cb956b4530a745ecdc5eec22c761f62",
+    "results.json": "ae61e61083377947d83998a33ebd3b6e283d951e70a98826a058d480e84f2e57",
+    "the evaluation": "dafb9df3f7305ee58213bf91d7c0ebeec1469a0d49bc666026cde6258c4eaf81",
+    "the frozen tests": "b37186d05cacfbf04167c9620059647e6ac474b34280b5d2324608dfb6b96360"
+   },
    "result": "pass",
-   "time": "2026-12-02T11:13:32Z"
+   "time": "2026-12-28T01:15:41Z"
   },
   "S1": {
+   "by_rule": true,
    "evidence": [
     "E3"
    ],
    "manual": "",
-   "note": "threshold 50",
+   "note": "",
+   "rests_on": {
+    "E1": "c171d4c8c466579a8f0913eafe27437f6506984cd10533c9d7f147c989bc3e71",
+    "E2": "4b64fa1098534da6979a9b76986db896801666d5e6a5547c944943378899526a",
+    "E3": "5791866194f6d8f8bb4d0934e8337d9087b7f7d31897d9b64f920806d8a6b46e",
+    "card.md": "c6a905368761a46ffc23bbc3113d4311a324b068aba997481144ea967c8651ac",
+    "estimators.py": "651a8f363f09ec24aae04dfb45ce815a124f760508840bfb1aa4d71c9a1a5dee",
+    "evaluate.py": "79b7331b017e26d72bd994d4258c1a360cb956b4530a745ecdc5eec22c761f62",
+    "results.json": "ae61e61083377947d83998a33ebd3b6e283d951e70a98826a058d480e84f2e57",
+    "the evaluation": "dafb9df3f7305ee58213bf91d7c0ebeec1469a0d49bc666026cde6258c4eaf81",
+    "the frozen tests": "b37186d05cacfbf04167c9620059647e6ac474b34280b5d2324608dfb6b96360"
+   },
    "result": "pass",
-   "time": "2026-12-02T11:13:32Z"
+   "time": "2026-12-28T01:15:41Z"
   }
  },
- "version": "0.1.0"
+ "verification": {
+  "by": "a separate agent",
+  "independent": true,
+  "report": "verification_report.md",
+  "report_sha": "7b0bda0aa0ee45d1fcd50e71a96d68c6430b85c6d77aa8320639585500dac2ad",
+  "rests_on": {
+   "C1": "8662db67d24bfa453f39df5400c0c644b813796afd6182e8ccd84b345d829c63",
+   "C2": "1f72634c347eec2f9597efd39487aea579821861dcd5d2c6236fe8126bb1c99a",
+   "C3": "c5ca97b51d91d6de8a5b3f718dce021611386b5c8ce23deed80f74ea45f4c805",
+   "E1": "c171d4c8c466579a8f0913eafe27437f6506984cd10533c9d7f147c989bc3e71",
+   "E10": "e84ee58a75bd3b2f8aabfb7899fb3f508190a42659b87cfe88f5f026373be854",
+   "E11": "44b287fb1e47e640dc76d4e86965c62d3490a108287565be459f0fce830f2427",
+   "E2": "4b64fa1098534da6979a9b76986db896801666d5e6a5547c944943378899526a",
+   "E3": "5791866194f6d8f8bb4d0934e8337d9087b7f7d31897d9b64f920806d8a6b46e",
+   "E4": "e8afb122b03d62b2c0c21ba74d340e8e52355dbe9ee98fe6989a9e988a0200a1",
+   "E5": "b8f7b18e0a1b5a2bd5c14de4dce28da1d74eaedcfe4ac33940a8582cd3cbe87a",
+   "E6": "b91d5f9943fcb680d5c80448a608090563f7c8c7220b896c572f890889aa556f",
+   "E7": "577ea05990e591862921a469e6ee70ec9725ae675bdf5a7e0c10ebafeb25050e",
+   "E8": "8659192d24e745966549465e7676e00ae1e5179a63e45ae87976ddb1e308c686",
+   "E9": "ed7e9a6c5f890a54b17c3873f172cdd4018cbbf510ecbd2045f3a2980ea4f0f3",
+   "card.md": "c6a905368761a46ffc23bbc3113d4311a324b068aba997481144ea967c8651ac",
+   "estimators.py": "651a8f363f09ec24aae04dfb45ce815a124f760508840bfb1aa4d71c9a1a5dee",
+   "evaluate.py": "79b7331b017e26d72bd994d4258c1a360cb956b4530a745ecdc5eec22c761f62",
+   "results.json": "ae61e61083377947d83998a33ebd3b6e283d951e70a98826a058d480e84f2e57",
+   "the claim": "32c1ecc5b2b3b0d68ad852b19fc4b09f123ea65c832718cb043c2c14774879c1",
+   "the evaluation": "dafb9df3f7305ee58213bf91d7c0ebeec1469a0d49bc666026cde6258c4eaf81",
+   "the frozen tests": "b37186d05cacfbf04167c9620059647e6ac474b34280b5d2324608dfb6b96360",
+   "the verdicts": "19a97c02fd28267d609c8bdedfb52e643d892601472caf41afc99bd86112c7c5"
+  },
+  "result": "confirmed",
+  "time": "2026-12-28T01:26:14Z"
+ },
+ "version": "0.2.0"
 }

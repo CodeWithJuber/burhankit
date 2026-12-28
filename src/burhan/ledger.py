@@ -524,6 +524,18 @@ def render_claim(run):
     return body.rstrip() + "\n" + "\n".join(rows) + "\n"
 
 
+def rendered_problem(run):
+    """What is wrong with claim.rendered.md, which is the page people read, or None."""
+    page = run.root / "claim.rendered.md"
+    if not page.is_file():
+        return None
+    try:
+        same = page.read_text(encoding="utf-8", errors="replace") == render_claim(run)
+    except Exception:       # the claim cannot be filled in, and the check says why
+        return None
+    return None if same else "claim.rendered.md does not show the claim and its numbers as they are now. Write it again: burhan render"
+
+
 def cmd_render(args):
     run = get_run(args)
     try:

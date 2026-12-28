@@ -37,7 +37,7 @@ Runs started by this version have `"schema": 2` in `.burhan/state.json`. Older r
 | `burhan evidence add ID --expr "100 * (1 - E1 / E2)"` | A number computed from other ledger entries. It may start with a minus sign. Numbers only, up to 500 characters |
 | `burhan evidence add ID --const 3` | A number that was chosen: a seed count, a size, a limit. The claim says "constant" beside it |
 | `burhan evidence show` | Every ledger entry with its current value |
-| `burhan render` | Write `claim.rendered.md` with numbers filled in and a provenance table. A number that the evaluation did not measure carries a word beside it: `(constant)`, `(exploratory)`, `(from typed numbers)` |
+| `burhan render` | Write `claim.rendered.md` with numbers filled in and a provenance table. When the claim or a number changes, `burhan check` asks for it again. A number that the evaluation did not measure carries a word beside it: `(constant)`, `(exploratory)`, `(from typed numbers)` |
 | `burhan check [--strict-numbers] [--unless-draft]` | Run every machine check. Exit code 1 on any failure. `--unless-draft` says nothing while the claim is a draft, for git hooks |
 | `burhan verify pack` | Write `verification_request.md`: failed tests first, then deviations and what changed since the freeze |
 | `burhan verify record --by NAME --result confirmed\|partly\|refuted [--independent] [--report FILE]` | Record the verifier's outcome. `--independent` needs the report, a file in the run folder; its hash is stored |

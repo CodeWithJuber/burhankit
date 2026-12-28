@@ -20,7 +20,7 @@ from .core import (STATE_DIR, STATUS_LADDER, TYPES, FolderLock, _frozen_shas, _m
                    card_test_lines, card_tests, claim_body, claim_status, die, digest, eval_command,
                    frozen_list, frozen_script, get_run, inside, log_problems, now, run_files, sections,
                    sha256, strip_comments)
-from .ledger import PH_RE, claim_checks, fmt, load_ledger, resolve, support_problem
+from .ledger import PH_RE, claim_checks, fmt, load_ledger, rendered_problem, resolve, support_problem
 from .lens import lens_errors
 
 CARD_REQUIRED = ["Question", "In plain words", "Gap measure", "Strongest baseline", "Hypothesis",
@@ -424,6 +424,8 @@ def run_checks(run, strict_numbers=False, status=None):
     more_errors, more_warnings = claim_checks(run, own_words, strict_numbers)
     E.extend(more_errors)
     W.extend(more_warnings)
+    if typed and rendered_problem(run):     # burhan promote writes the page again itself
+        (W if status in (None, "draft") else N).append(rendered_problem(run))
     try:
         ledger = load_ledger(run)
     except ValueError:      # said by claim_checks

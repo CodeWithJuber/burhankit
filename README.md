@@ -291,7 +291,8 @@ More: [docs/integrations.md](docs/integrations.md), [docs/cli.md](docs/cli.md).
 [examples/median-of-means](examples/median-of-means) asks whether a robust estimator beats the
 plain mean. Its success test passed, its kill test did not fire, and its must-not-move test
 failed, so the claim opens with the failure. Every number in the claim is read from
-`results.json` by the ledger. `burhan check` passes on it in CI.
+`results.json` by the ledger. A separate agent verified it, and its report, with the problems that
+remain, is in the folder. `burhan check` passes on it in CI.
 
 ## The lens
 
