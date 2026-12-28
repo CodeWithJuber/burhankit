@@ -44,6 +44,9 @@ It closes the gaps that a separate review found in 0.2.0.
   lines that begin with "Status". Citation years pass: `Smith et al., 2023`, `(Lee, 2024)`, `[Smith 2023]`. `docs/cli.md`
   says what is still missed.
 - `burhan check` warns about numbers under Claim and Measured that the evaluation did not simply measure.
+- The path to a number in a JSON file may name a key with a dot in it: `results.json#models.llama3.2:3b.right`.
+- The words beside a number stand next to it when the sentence has other text in backticks too. They could land inside the next
+  pair of backticks. A claim where that happened needs `burhan render` once more.
 
 ### Sealed data
 

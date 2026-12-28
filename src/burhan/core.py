@@ -43,6 +43,24 @@ def die(msg, code=1):
     sys.exit(code)
 
 
+def follow(data, path):
+    """The value at key.path in parsed JSON. A key may hold dots itself: models.llama3.2:3b.right"""
+    def step(data, parts):
+        if not parts:
+            return data
+        if isinstance(data, list) and re.fullmatch(r"-?\d{1,9}", parts[0]) and -len(data) <= int(parts[0]) < len(data):
+            return step(data[int(parts[0])], parts[1:])
+        lost = [LookupError(parts[0], len(parts))]
+        for n in range(1, len(parts) + 1):
+            if isinstance(data, dict) and ".".join(parts[:n]) in data:
+                try:
+                    return step(data[".".join(parts[:n])], parts[n:])
+                except LookupError as e:
+                    lost.append(e)
+        raise min(lost, key=lambda e: e.args[1])       # the one that came furthest
+    return step(data, [x for x in path.split(".") if x])
+
+
 def sha256(path):
     h = hashlib.sha256()
     with open(path, "rb") as f:

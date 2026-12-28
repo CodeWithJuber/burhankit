@@ -10,7 +10,7 @@ import re
 import statistics
 from pathlib import Path
 
-from .core import _status_lines, die, get_run, patiently, sections, sha256, strip_comments
+from .core import _status_lines, die, follow, get_run, patiently, sections, sha256, strip_comments
 
 PH_RE = re.compile(r"\{\{\s*([A-Za-z]\w*)\s*(?::([^}]+))?\}\}")
 ID_RE = re.compile(r"[A-Za-z]\w*")
@@ -243,14 +243,10 @@ def _source(run, key, e, soft):
         if str(e["origin"]).startswith("eval:") and not origin.startswith("eval:"):
             raise ValueError("%s says %s, but %s is not an output of that evaluation" % (key, e["origin"], rel))
         _kinds(run, rel, sha, data)     # raises when a statistic rests on results that changed
-    for part in [x for x in path.split(".") if x]:
-        if isinstance(data, list) and re.fullmatch(r"-?\d{1,9}", part) and -len(data) <= int(part) < len(data):
-            data = data[int(part)]
-        elif isinstance(data, dict) and part in data:
-            data = data[part]
-        else:
-            raise ValueError("%s: no key '%s' in %s" % (key, part, rel))
-    return data
+    try:
+        return follow(data, path)
+    except LookupError as e:
+        raise ValueError("%s: no key '%s' in %s" % (key, e.args[0], rel)) from None
 
 
 def resolve(run, ledger, key, stack=(), soft=None, _known=None):
@@ -703,11 +699,13 @@ def _fill(run, ledger, text):
         return " (%s)" % "; ".join(said) if said else ""
 
     def code_span(m):       # the words go after the span, so a command in it stays a command
+        if "{{" not in m.group(0):      # matched all the same, or its last backtick would open the next span
+            return m.group(0)
         return PH_RE.sub(number, m.group(0)) + beside(k for k, _ in PH_RE.findall(m.group(0)))
 
     def plain(m):           # the words go after a unit written against the number: 25%, 3ms
         return number(m) + m.group(3) + beside([m.group(1)])
-    text = re.sub(r"(?<!`)`[^`\n]*\{\{[^`\n]*`(?!`)", code_span, text)
+    text = re.sub(r"(?<!`)`[^`\n]+`(?!`)", code_span, text)
     return re.sub(PH_RE.pattern + r"([%\w\u00b0\u00b5/]*)", plain, text), used
 
 

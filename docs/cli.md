@@ -34,7 +34,7 @@ runs an evaluation that leaves a manifest.
 | `burhan verdict ID [pass\|fail] --evidence E1,E2` | Record the outcome of a test on the card, and print the numbers beside its words. At least one id must be a number from the latest evaluation. With a rule on the card, the tool gives the verdict and refuses a different one |
 | `burhan verdict ID pass\|fail --manual "how"` | Math and review runs only: a verdict judged by hand. It is labelled, and cannot carry a status above `claimed` without an independent verifier's report |
 | `burhan failures` | Write one line under "What failed" in `claim.md` for each failed test, and for each evaluation that was run again before every test was judged on it |
-| `burhan evidence add ID --source file.json#key.path` | A number read from a JSON file inside the run folder. The entry keeps the file's hash and where it came from. When the file changes, the entry stops working until it is recorded again; a result edited after its evaluation is refused |
+| `burhan evidence add ID --source file.json#key.path` | A number read from a JSON file inside the run folder. A key may hold dots itself. The entry keeps the file's hash and where it came from. When the file changes, the entry stops working until it is recorded again; a result edited after its evaluation is refused |
 | `burhan evidence add ID --expr "100 * (1 - E1 / E2)"` | A number computed from other ledger entries. It may start with a minus sign. Numbers only, up to 500 characters. A number typed into it is named beside the result |
 | `burhan evidence add ID --const 3` | A number that was chosen: a seed count, a size, a limit. The claim says "constant" beside it |
 | `burhan evidence show` | Every ledger entry with its current value |

@@ -18,7 +18,7 @@ from pathlib import Path
 from statistics import NormalDist, fmean
 
 from . import __version__
-from .core import STATE_DIR, Run, die, find_root, get_run
+from .core import STATE_DIR, Run, die, find_root, follow, get_run
 
 LEVEL = 0.95
 EXACT_LIMIT = 200_000       # rearrangements; 10 against 10 runs, or 17 pairs, are still counted in full
@@ -474,11 +474,10 @@ def _from_file(spec, run):
         data = json.loads(raw)
     except (ValueError, RecursionError):
         raise ValueError("%s is not valid JSON" % fname) from None
-    for part in [x for x in key.split(".") if x]:
-        try:
-            data = data[int(part) if isinstance(data, list) else part]
-        except (KeyError, IndexError, ValueError, TypeError):
-            raise ValueError("no key '%s' in %s" % (part, fname)) from None
+    try:
+        data = follow(data, key)
+    except LookupError as e:
+        raise ValueError("no key '%s' in %s" % (e.args[0], fname)) from None
     return data, {"origin": "file", "file": run.rel(path) if run else fname, "key": key, "sha256": hashlib.sha256(raw).hexdigest()}
 
 

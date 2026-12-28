@@ -56,6 +56,19 @@ class Sources(Evaluated):
         self.add("E2", source="notes.json#x")
         self.assertEqual(self.entries["E2"]["origin"], "other")
 
+    def test_a_key_may_hold_a_dot(self):
+        self.write(models={"llama3": {"right": 1}, "llama3.2:3b": {"right": 23, "seeds": [4, 5]}}, a={"b": 6}, **{"a.b": 7})
+        self.record_eval(1)
+        for n, (path, want) in enumerate((("models.llama3.2:3b.right", 23), ("models.llama3.2:3b.seeds.-1", 5),
+                                          ("models.llama3.right", 1), ("a.b", 6)), 1):
+            with self.subTest(path):
+                self.add("E%d" % n, source="results.json#" + path)
+                self.assertEqual(self.value("E%d" % n), want)
+        for path, missing in (("models.llama3.2:3b.wrong", "wrong"), ("models.gpt.right", "gpt"), ("models.llama3.2:3b.seeds.2", "2"),
+                              ("a.b.c", "c")):
+            with self.subTest(path):
+                self.assertIn("no key '%s' in results.json" % missing, self.add("E9", source="results.json#" + path, ok=False).stderr)
+
     def test_a_source_stays_inside_the_run_folder(self):
         outside = self.dir.parent / (self.dir.name + "_outside.json")
         outside.write_text('{"leaked": 1}')
@@ -620,7 +633,8 @@ class Rendered(Evaluated):
         for number, want in (("{{E1}}s", "had 2s lower"), ("{{E2:.0f}}%", "had 200% lower"), ("{{C1}}%", "had 99.9% (constant) lower"),
                              ("{{C2:.1f}}%", "had 99.9% (constant) lower"), ("{{X1}}", "had 9.5 (exploratory) lower"),
                              ("{{C3:.1f}}", "had 99.9 (uses constant C1) lower"), ("`--n {{C1}}`", "had `--n 99.9` (constant) lower"),
-                             ("{{X1}}, {{C1}}", "had 9.5 (exploratory), 99.9 (constant) lower")):
+                             ("{{X1}}, {{C1}}", "had 9.5 (exploratory), 99.9 (constant) lower"),
+                             ("`a` {{X1}} and `b`", "had `a` 9.5 (exploratory) and `b` lower")):
             with self.subTest(number):
                 self.assertIn(want, self.render(number))
 
