@@ -13,7 +13,7 @@ If that path still shows a variable, you are not in Claude Code. Then use
 1. `burhan evidence show` and confirm every number you want to state is in the ledger.
 2. Write `claim.md`:
    - **What failed** comes first. `burhan failures` writes a line for every failed test and fired
-     kill test. Add what each one means.
+     kill test. Say why each one failed under Inference.
    - **Claim**: one bounded statement. End it, and each statement under Measured, with the tests it
      rests on: `[tests: S1, K1]`. Numbers are `{{E1}}` or `{{E1:.1f}}`, never typed digits. A chosen
      number, such as a threshold, goes in with `burhan evidence add C1 --const 3`.
