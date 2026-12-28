@@ -37,7 +37,7 @@ flowchart TB
     CLI["burhan CLI<br/>Python 3.11+, stdlib only<br/>init, gate, seal, dry, freeze, eval,<br/>evidence, verdict, check, verify"]
     Run["Run folder<br/>card.md, novelty.md, claim.md<br/>evidence.json, .burhan/state.json<br/>.burhan/log.jsonl"]
     Plugin["Claude Code plugin<br/>7 skills, 5 agents, 3 hooks"]
-    Rules["AGENTS.md rules file<br/>17 rules, in every run"]
+    Rules["AGENTS.md rules file<br/>22 rules, in every run"]
     Git["Git + CI<br/>pre-commit hook, burhan check"]
     Verifier["Independent verifier<br/>separate context or person<br/>failures first"]
 
@@ -56,11 +56,11 @@ flowchart TB
 
 | Layer | What it is | Where it lives |
 | --- | --- | --- |
-| Method | The Universal Research Algorithm v2.4: 11 states, 3 gates, 17 rules | [docs/algorithm.md](docs/algorithm.md), [docs/rules.md](docs/rules.md) |
-| CLI | `burhan` — one small Python tool, standard library only. No model, no network, no account | `src/burhan/cli.py`, `src/burhan/stats.py` |
+| Method | The Universal Research Algorithm v2.4: 11 states, 3 gates, 22 rules | [docs/algorithm.md](docs/algorithm.md), [docs/rules.md](docs/rules.md) |
+| CLI | `burhan` — one small Python tool, standard library only. No model, no network, no account | `src/burhan/` |
 | Run folder | Every state writes a file, so a new agent can resume from the files alone. If it is not in the files, it did not happen | `card.md`, `novelty.md`, `claim.md`, `evidence.json`, `.burhan/` |
 | Plugin | Skills, agents and hooks for Claude Code | `skills/`, `agents/`, `hooks/` |
-| Rules file | The 17 rules as plain text, dropped into every run | `src/burhan/templates/AGENTS.md` |
+| Rules file | The 22 rules as plain text, dropped into every run | `src/burhan/templates/AGENTS.md` |
 | Enforcement | Hooks block accidents in Claude Code; `burhan check` catches them everywhere else; the independent verifier is the real defence | `hooks/hooks.json`, `hooks/git/pre-commit` |
 
 ## The research flow — URA v2.4
@@ -131,7 +131,7 @@ same failure class appears twice or the steps run out.
 | S10 Hand off | Have I returned the trust? | The run folder, resumable by a new agent |
 
 Full algorithm, with the adjust-by-signed-steps procedure and the eight verify checks:
-[docs/algorithm.md](docs/algorithm.md). The 17 rules: [docs/rules.md](docs/rules.md).
+[docs/algorithm.md](docs/algorithm.md). The 22 rules: [docs/rules.md](docs/rules.md).
 
 ## What it enforces
 
@@ -143,10 +143,13 @@ Full algorithm, with the adjust-by-signed-steps procedure and the eight verify c
 | An assumption that became a fact | Assumptions are logged. An unresolved one caps the claim at conjecture |
 | A failed test argued away | Failed tests are reported first, by id. A fired kill test stands |
 | Self-graded work | Status cannot rise above `claimed` without an independent verifier, who gets the failures first |
+| A verdict that outlived its evidence | A verdict and a verification go stale when the result, the frozen files or the claim change, and the check fails until they are done again |
+| A status typed by hand | `burhan promote` checks the proof of a level. The top levels need a person's recorded approval |
+| The same idea tested twice under two names | Hypotheses are recorded and linked to their tests. A close one is refused until you say why both are needed |
 | An invented reference | Every cited link must be logged as opened |
 | "It is new" with no search | A novelty gate needs logged searches, and repeats before the claim |
 
-Seventeen rules in all: [docs/rules.md](docs/rules.md). The method behind them:
+Twenty-two rules in all: [docs/rules.md](docs/rules.md). The method behind them:
 [docs/algorithm.md](docs/algorithm.md). How each rule was earned from a real mistake:
 [docs/lessons.md](docs/lessons.md).
 
@@ -157,7 +160,8 @@ Seventeen rules in all: [docs/rules.md](docs/rules.md). The method behind them:
   five agents (verifier, critic, librarian, generator, lens reader) and three hooks.
 - **`AGENTS.md` rules file**: dropped into every run, read by any agent that supports it.
 - **Templates**: problem card, novelty log, claim, lens log.
-- **Small-sample statistics**: bootstrap interval, permutation test, Holm correction.
+- **Small-sample statistics**: t and bootstrap intervals, permutation and McNemar tests, Wilson
+  interval, an interval over seeds and items, Holm correction.
 - **A worked example** that passes its own checks, including a guard test that failed.
 
 ## Quick start
@@ -182,25 +186,31 @@ burhan gate g2 --scores 1,2,1,2,2 --by critic       # is it worth it?
 burhan assume add "the two groups were sampled the same way"
 
 # 3. Write the tests on the card BEFORE any held-out result. Then lock everything.
+#    The card also holds the one evaluation command, here: python evaluate.py
+burhan hypothesis add "the new method has a lower error"    # optional
+burhan link S1 tests H1
 burhan seal data/heldout.json
 burhan dry -- python evaluate.py data/dev.json      # rehearse on development data
 burhan freeze
 
 # 4. Open the held-out data once, through the frozen evaluation.
-burhan eval -- python evaluate.py
+burhan eval                                         # runs the command on the card
 burhan evidence add E1 --source results.json#model.error
 burhan evidence add E2 --source results.json#baseline.error
 burhan evidence add E3 --expr "100 * (1 - E1 / E2)"
 burhan verdict S1 pass --evidence E3
 burhan verdict M1 fail --evidence E4               # a failure is a result
 
-# 5. Write claim.md with {{E3:.1f}} placeholders, failures first.
+# 5. Write claim.md with {{E3:.1f}} placeholders. End each statement with [tests: S1].
+burhan failures                                     # writes the failed tests first
 burhan check                                        # every machine-checkable rule
+burhan promote claimed                              # writes the status, once it is earned
 burhan render                                       # claim.rendered.md with provenance
 
 # 6. Independent verification, then the last gate.
 burhan verify pack
-burhan verify record --by verifier --result partly --independent --report report.md
+burhan verify record --by verifier --result confirmed --independent --report report.md
+burhan promote machine_checked
 burhan gate g3
 ```
 
@@ -229,7 +239,7 @@ Follow the Burhan research method for this whole chat.
 
 Then work in the chat the same way: frame the problem, map prior work, test, report
 failures first, bound the claim. For a full run, paste the rules file
-(`src/burhan/templates/AGENTS.md` in this repo) or the 17 rules in
+(`src/burhan/templates/AGENTS.md` in this repo) or the 22 rules in
 [docs/rules.md](docs/rules.md) into the chat as context.
 
 Honest limit: in a chat there are no hooks and no sealed data. The method is followed
