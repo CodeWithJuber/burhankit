@@ -38,4 +38,5 @@ Ask the human to confirm each gate decision. Never run `burhan review approve` o
 ## G3, before the claim
 
 Search for prior work again and log it. Then `burhan gate g3`. It passes only if every machine
-check holds, an independent verification is recorded and a fresh search is logged.
+check holds, an independent verifier confirmed the claim and a fresh search is logged. No status
+above `claimed` is reached without it.

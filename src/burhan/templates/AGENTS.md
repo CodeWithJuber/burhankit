@@ -91,9 +91,9 @@ The numbers are the same as in `docs/rules.md` of the kit, which gives the reaso
    record it with `burhan lens STATE ...`; when stuck, `burhan lens stuck --at STATE ...` before recursing.
    `burhan check` asks for these lines.
 7. Write `claim.md` from the ledger. `burhan failures`, `burhan check`, then `burhan promote claimed`.
-8. `burhan verify pack`, hand it to a separate verifier, `burhan verify record`, then
-   `burhan promote machine_checked`.
-9. Gate G3, then hand off.
+8. `burhan verify pack`, hand it to a separate verifier, `burhan verify record`. Unless it says
+   `confirmed`, revise the claim and ask again.
+9. Search again and log it, `burhan gate g3`, `burhan promote machine_checked`, then hand off.
 
 `burhan checkpoint` saves the run's files and `burhan restore CP1` puts them back. What the run did
 stays on record. After a crash, run `burhan recover` first.

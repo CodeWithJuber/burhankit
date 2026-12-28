@@ -6,7 +6,7 @@ from .core import STATUS_LADDER, _status_lines, claim_status, die, get_run, now,
 from .ledger import render_claim
 from .lens import lens_done, lens_on
 from .integrity import (HUMAN_LEVELS, _needs_rehearsal, eval_problem, human_review, last_eval, run_checks,
-                        stale_verdicts, stale_verification, subject_sha)
+                        stale_verdicts, stale_verification, subject_sha, verification_lines, verification_problems)
 
 
 def cmd_status(args):
@@ -42,6 +42,8 @@ def cmd_status(args):
     ver, moved = st.get("verification"), stale_verification(run)
     print("  verification: %s%s" % ("%s by %s (independent: %s)" % (ver["result"], ver["by"], ver["independent"]) if ver else "none",
                                     "  STALE: %s changed" % ", ".join(moved) if moved else ""))
+    for line in verification_lines(run)[:-1]:
+        print("  earlier verification: " + line)
     cp = run.root / "claim.md"
     print("  claim status: %s" % ((claim_status(cp.read_text(encoding="utf-8")) or "not readable") if cp.is_file() else "no claim.md"))
     for line in review.status_lines(run) + contract.status_lines(run):
@@ -89,8 +91,12 @@ def next_step(run):
         return "burhan promote claimed"
     if not st.get("verification"):
         return "burhan verify pack, hand it to a separate verifier, then burhan verify record"
+    if verification_problems(run) and not run.pilot:
+        return verification_problems(run)[0]
     if st["gates"].get("g3", {}).get("result") != "pass" and not run.pilot:
-        return "burhan gate g3"
+        return "search for prior work again, log it in novelty.md, then burhan gate g3"
+    if claim_status(cp.read_text(encoding="utf-8")) == "claimed" and not run.pilot:
+        return "burhan promote machine_checked"
     return "hand off: the run passes every machine check"
 
 

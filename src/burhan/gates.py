@@ -106,10 +106,10 @@ def cmd_gate(args):
                        "standard_needed": args.standard or "", "note": args.note or ""}
     else:
         errors, _ = integrity.run_checks(run)
-        reasons = list(errors)
+        reasons = [e for e in errors if e != integrity.NEEDS_G3]
         ver = st.get("verification")
-        if not ver or not ver.get("independent") or ver.get("result") not in ("confirmed", "partly"):
-            reasons.append("no independent verification is recorded")
+        if not ver or not ver.get("independent") or ver.get("result") != "confirmed" or integrity.not_confirmed(run):
+            reasons.append("no independent verifier has confirmed the claim as it stands")
         g1 = gates.get("g1")
         if g1 and _search_count(run) <= g1["rows"]:
             reasons.append("no fresh novelty search since G1: search again and log it in novelty.md")

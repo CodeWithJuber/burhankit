@@ -2,6 +2,30 @@
 
 ## Unreleased
 
+### Breaking
+
+- Only a verifier's `confirmed` lifts a claim above `claimed`. After `partly` or `refuted`, its text has to change and be
+  verified again. Another verifier's answer on the same text does not undo it.
+- In a full or light run every status above `claimed` needs gate G3. It now comes before
+  `burhan promote machine_checked`. A run that was raised without it fails its check until `burhan gate g3` passes.
+- `burhan freeze` also freezes the Python files in the run folder that a frozen file imports. A rehearsal from before this
+  version has to be run again when there are any.
+
+### Evidence
+
+- An evaluation that finished and was run again before every test was judged on it is named in the deviation, under "What
+  failed" and in the verification request.
+- `burhan verdict` prints the numbers beside the test's words. For a test without a rule, `burhan check` warns and the
+  request asks the verifier to compare them.
+- `burhan eval` records code and settings files that are not frozen and changed since the freeze. It says "changed while it
+  ran" instead of "wrote", and marks files that nothing frozen names.
+- `burhan freeze`, `burhan check` and the request say when nothing shows that the evaluation reads the sealed data.
+- Evaluations are counted in the vault too. When an older run state is put back, for example by `git stash`, every command stops
+  and names what is missing.
+- `burhan check` warns about a kill test that failed, and the request opens with it. The request also lists assumptions
+  resolved as sourced or dropped, and earlier verifications.
+- New logs of evaluations and rehearsals end in `.txt`, because `*.log` is often kept out of git. Old ones keep working.
+
 ## 0.2.0
 
 It closes the holes that an outside review found, so a claim cannot outlive its

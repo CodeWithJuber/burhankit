@@ -19,7 +19,7 @@ Runs started by this version have `"schema": 2` in `.burhan/state.json`. Older r
 | `burhan promote LEVEL` | Check the proof for a status level, record it, and write the Status line in `claim.md` |
 | `burhan gate g1 --verdict new\|open\|variant\|known [--provisional]` | Novelty gate. Needs 10 different searches (3 in light mode), each with a date and the place searched. The same query twice counts once. `--provisional` says the coverage was limited, and the claim must then use that word. A lower `--min-searches` also needs `--provisional` |
 | `burhan gate g2 --scores N,S,G,M,F --by NAME [--standard "..."]` | Worth gate. Pass at 7 or more, no zero on novelty or significance. After more than five returns from G1 or G2 the run stops until a person records a decision |
-| `burhan gate g3` | Before the claim: all checks, verification, a fresh search |
+| `burhan gate g3` | After the verification and before a status above `claimed`: all checks, a verifier's `confirmed`, a fresh search |
 | `burhan assume add "..."` / `resolve ID --how measured\|sourced\|dropped --evidence "..." [--covers "..."]` / `list` | The assumptions log. `--how measured` needs `--covers`: the cases the measurement covered |
 | `burhan source add URL` | Log a source you opened |
 | `burhan lens STATE --passage P --source "translation; tafsir" --action "..."` or `--skip REASON` | Record the lens line for a state. `--passage` takes `S:V`, `S:V-V` or a hadith collection and number; a verse that does not exist is refused. `--skip` takes a full sentence. `burhan lens stuck --at STATE ...` records a stuck point, which cannot be skipped. Turns the Quranic lens on if the run has none |
@@ -27,19 +27,19 @@ Runs started by this version have `"schema": 2` in `.burhan/state.json`. Older r
 | `burhan seal FILE... [--reason TEXT]` | Move held-out data into the vault until the frozen evaluation. Records how long each file existed before sealing. After the freeze, new or changed data needs `--reason` and is a deviation. After an evaluation nothing can be sealed |
 | `burhan unseal --restore FILE` | After an evaluation only: bring back the sealed copy of a file that a script changed or deleted. The file that was there is kept as `FILE.replaced` |
 | `burhan dry -- COMMAND` | Rehearse the evaluation on development data. Sealed files are out of reach while it runs. It may differ from the evaluation command on the card only in data arguments: which file it reads or writes, or which split |
-| `burhan freeze [--no-sealed REASON] [--no-dry REASON]` | Lock the card and the files it lists under "Frozen files". Full and validation runs need a clean rehearsal of those files as they stand |
+| `burhan freeze [--no-sealed REASON] [--no-dry REASON]` | Lock the card, the files it lists under "Frozen files" and the Python files in the run folder that those import. Full and validation runs need a clean rehearsal of those files as they stand |
 | `burhan eval [--reason "..."] [-- COMMAND]` | Run the evaluation command frozen on the card. A command typed here must be the same one. A second run needs a reason and becomes a deviation |
 | `burhan amend FILE --reason "..."` | Unlock a frozen file and log deviation `D1`, `D2` ... Every verdict is then stale until the evaluation has run again. An amend may reword a test, not remove it |
-| `burhan verdict ID [pass\|fail] --evidence E1,E2` | Record the outcome of a test on the card. At least one id must be a number from the latest evaluation. With a rule on the card, the tool gives the verdict and refuses a different one |
+| `burhan verdict ID [pass\|fail] --evidence E1,E2` | Record the outcome of a test on the card, and print the numbers beside its words. At least one id must be a number from the latest evaluation. With a rule on the card, the tool gives the verdict and refuses a different one |
 | `burhan verdict ID pass\|fail --manual "how"` | Math and review runs only: a verdict judged by hand. It is labelled, and cannot carry a status above `claimed` without an independent verifier's report |
-| `burhan failures` | Write one line for each failed test under "What failed" in `claim.md` |
+| `burhan failures` | Write one line under "What failed" in `claim.md` for each failed test, and for each evaluation that was run again before every test was judged on it |
 | `burhan evidence add ID --source file.json#key.path` | A number read from a JSON file inside the run folder. The entry keeps the file's hash and where it came from. When the file changes, the entry stops working until it is recorded again; a result edited after its evaluation is refused |
 | `burhan evidence add ID --expr "100 * (1 - E1 / E2)"` | A number computed from other ledger entries. It may start with a minus sign. Numbers only, up to 500 characters |
 | `burhan evidence add ID --const 3` | A number that was chosen: a seed count, a size, a limit. The claim says "constant" beside it |
 | `burhan evidence show` | Every ledger entry with its current value |
 | `burhan render` | Write `claim.rendered.md` with numbers filled in and a provenance table. When the claim or a number changes, `burhan check` asks for it again. A number that the evaluation did not measure carries a word beside it: `(constant)`, `(exploratory)`, `(from typed numbers)` |
 | `burhan check [--strict-numbers] [--unless-draft]` | Run every machine check. Exit code 1 on any failure. `--unless-draft` says nothing while the claim is a draft, for git hooks |
-| `burhan verify pack` | Write `verification_request.md`: failed tests first, then deviations and what changed since the freeze |
+| `burhan verify pack` | Write `verification_request.md`: a fired kill test and failed tests first, then the verdicts to compare with their numbers, deviations, what changed since the freeze, how each assumption was resolved, and earlier verifications |
 | `burhan verify record --by NAME --result confirmed\|partly\|refuted [--independent] [--report FILE]` | Record the verifier's outcome. `--independent` needs the report, a file in the run folder; its hash is stored |
 | `burhan hypothesis add "..." [--keep-both REASON]` | Record a hypothesis as `H1`, `H2` ... One that is close to a recorded one is refused until you say why both are needed |
 | `burhan hypothesis retire H1 --reason "..."` | Set a hypothesis aside. It stays on record |
@@ -86,8 +86,29 @@ running until it ends. Windows cannot pass the lock on, so there the evaluation 
 while the script may still be running. Stop it before you go on.
 
 Each evaluation leaves a manifest, `.burhan/eval_N.json`: the command, the hashes of the frozen
-files, the sealed files, the log and every file the command wrote, the Python version, the
+files, the sealed files, the log and every file that changed while it ran, the Python version, the
 platform, the exit code and the times. The hash of the manifest is kept in the state.
+
+The kit sees that a file changed while the evaluation ran. It does not see who changed it. When no
+frozen file and no part of the command holds the file's name, `burhan eval` says so, a number read from
+it is labelled in the claim, and `burhan check` warns. A script that builds the name in code gets the same
+warning. `.md` files are not searched, because they write nothing.
+
+`burhan freeze` follows the imports of a frozen Python file through the run folder and freezes what it finds.
+It cannot follow a module that is loaded by a name made in code, or a script that another program starts.
+So `burhan eval` also records every code or settings file in the run folder that is not frozen and that
+changed or appeared since the freeze, and the verifier is told.
+
+When neither the command nor a frozen file names the sealed data or its folder, or the same command ran
+cleanly in the rehearsal, nothing shows that the evaluation read the data. `burhan freeze`, `burhan check`
+and the verification request say so.
+
+An evaluation that finished and is run again before every test was judged on it stays on record as "never
+judged", with the tests it left open. The deviation, "What failed" and the request name it.
+
+Every evaluation is also counted in `.burhan/vault`, which git does not hold. When an older `.burhan` is put
+back, for example by `git stash`, each command stops and says which evaluation is missing, until the newer
+state is back. A fresh clone has no such count, and neither has a folder whose vault was deleted.
 
 A test on the card may end with a rule on ledger ids, such as `{pass if E3 >= 10}`. It may use
 `<`, `<=`, `>`, `>=`, `==` and `and`. The rule says when the test passes, for a kill test too.
@@ -101,6 +122,10 @@ claim text. When one of them changes, the record is stale: `burhan check`, `burh
 `burhan gate g3` name it and say what changed. Judging the test again replaces the record. The old
 one stays under `history` in the state.
 
+Only `confirmed` lifts a status above `claimed`. After `partly` or `refuted` the claim as it stands is not
+lifted by asking another verifier: its text has to change, and the new text has to be verified. After
+`refuted` it also goes back to `draft`. `burhan status` and the next request list every earlier answer.
+
 ## Status levels
 
 `burhan promote LEVEL` writes the Status line. A status typed by hand without its record is an
@@ -110,7 +135,7 @@ always be typed. `burhan check` tests the proof again each time.
 | Level | What it needs |
 | --- | --- |
 | `claimed` | Every check below |
-| `machine_checked`, `independently_checked` | Also an evaluation that finished with exit code 0, and an independent verification whose report is in the run folder. A run with no evaluation command needs the verification only |
+| `machine_checked`, `independently_checked` | Also an evaluation that finished with exit code 0, an independent verification that says `confirmed` and whose report is in the run folder, and gate G3 in a full or light run. A run with no evaluation command needs the verification and the gate only |
 | `human_explained`, `peer_reviewed`, `accepted` | Also a person's recorded approval of the claim as it now stands |
 
 ## Sealed data
@@ -459,7 +484,8 @@ must be files in the run folder, and its hash is recorded in the run state.
 Log chain and evaluation manifests unchanged. Gates passed (unless a pilot). Card frozen. Frozen
 files unchanged, or amended with a logged deviation and evaluated again. Sealed files unchanged.
 A verdict for every test, and none of them stale. Claim has one readable status line and every
-required section. "What failed" holds exactly the lines `burhan failures` writes. Every statement
+required section. "What failed" holds exactly the lines `burhan failures` writes. A warning for each
+verdict that no rule decided, with its numbers and the test's words, and for a kill test that failed. Every statement
 under Claim and Measured ends with the tests it rests on, like `[tests: S1, K1]`, and none of
 those is unknown, failed, missing or stale. No typed numbers. Every placeholder
 resolves, and no `{{` is left over. The word "provisional" when G1 was provisional, and no more than
@@ -467,7 +493,7 @@ five returns from G1 or G2 without a person's decision. With recorded hypotheses
 "Hypotheses and the graph". Open assumptions listed under Conjecture or Open. Every
 deviation id reported. Every
 cited link logged as opened, in full and outside comments. Status recorded by `burhan promote`,
-with its proof still in place. With a lens: a recorded lens line (or written skip) for the root question
+with its proof still in place. No evaluation that ran here is missing from the state. With a lens: a recorded lens line (or written skip) for the root question
 (S0 or S1), for each gate, and for a stuck point when a test failed or a `jump` was made. `burhan gate g1`, `g2` and
 `g3` each need their own line first.
 

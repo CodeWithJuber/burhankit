@@ -166,12 +166,14 @@ def file_origin(run, rel, sha, data):
 
 
 def _kinds(run, rel, sha, data):
-    """What the numbers in a file are: measured, earlier (not from the latest evaluation), typed or exploratory."""
+    """What the numbers in a file are: measured, earlier (not from the latest evaluation), typed or exploratory, and
+    unnamed when it changed during an evaluation whose frozen files do not name it."""
     origin = file_origin(run, rel, sha, data)
     if origin == "other":
         return {"exploratory"}
     if origin.startswith("eval:"):
-        return {"measured" if origin == "eval:%d" % run.state["evals"][-1]["n"] else "earlier"}
+        e = next(e for e in run.state["evals"] if origin == "eval:%d" % e["n"])
+        return {"measured" if e is run.state["evals"][-1] else "earlier"} | ({"unnamed"} if rel in e.get("unnamed", []) else set())
     provenance = data.get("provenance") if isinstance(data, dict) else None
     out = set()
     for given in (provenance or {}).get("inputs", {}).values():     # statistics are no better than what went in
@@ -232,7 +234,7 @@ def resolve(run, ledger, key, stack=(), soft=None, _known=None):
 
 
 def rests_on(run, ledger, key, seen=None):
-    """What an entry is made from, as {kind: ids}. Kinds: measured, earlier, exploratory, typed, constant."""
+    """What an entry is made from, as {kind: ids}. Kinds: measured, earlier, exploratory, typed, constant, unnamed."""
     seen = {} if seen is None else seen
     if key in seen:
         return {}
@@ -259,7 +261,8 @@ def label(run, ledger, key):
     if set(on) == {"constant"}:
         return "constant"
     words = [w for kind, w in (("exploratory", "exploratory"), ("typed", "from typed numbers"),
-                               ("earlier", "from an earlier evaluation")) if kind in on]
+                               ("earlier", "from an earlier evaluation"),
+                               ("unnamed", "written by nothing in the frozen files, as far as the kit can see")) if kind in on]
     if "constant" in on:
         words.append("uses constant " + ", ".join(on["constant"]))
     return "; ".join(words)

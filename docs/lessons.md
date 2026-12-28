@@ -142,3 +142,14 @@ not by a run that went wrong.
 | "Treat the stuck part as its own run" had no limit and no record, and nothing kept a part's answer from passing for the parent's own measurement | A child run counts against limits for the whole tree, and its answer is only reported to the parent |
 | Files were read in the encoding of the machine, so a card with Arabic or Urdu text broke on Windows | Every text file is read and written as UTF-8, and the tests fail on a call that leaves the encoding out |
 | A claim was corrected after its review, and the page with the numbers filled in still showed the old text | `burhan check` compares `claim.rendered.md` with the claim, and `burhan promote` writes it again |
+| An evaluation came out badly, nobody judged it, and after a rerun only the second one was judged. Nothing said so | An evaluation that was run again before every test was judged on it stands under "What failed" |
+| `verdict S1 pass` was accepted on the number -33.33, where the test asked for at least 10 | Without a rule, the verdict, the check and the request put the number beside the words |
+| A claim rose above `claimed` after a verifier said `partly`, and a second verifier's `confirmed` hid the first one's `refuted` | Only `confirmed` lifts a claim. Another answer stands until the text changes and is verified again |
+| `metric.py`, which the frozen script imports, was changed after the freeze | What a frozen Python file imports from the run folder is frozen too. Other code that changed is recorded with the evaluation |
+| The evaluation command read development data, and its result was claimed as held-out | When nothing names the sealed data, the freeze, the check and the request say so |
+| A file that another program wrote during the evaluation counted as its output | The kit says "changed while it ran", and labels a number from a file that nothing frozen names |
+| `git stash -u` took the run state away, and the next evaluation ran as number 1 | Evaluations are counted in the vault too, and the kit stops when the state knows of fewer |
+| With `*.log` in `.gitignore`, a clone of a run failed its check | New logs end in `.txt` |
+| A kill test had fired, and the claim stayed positive without a word | The check warns, and the request opens with it |
+| An assumption was resolved with the words "common knowledge", and the verifier never saw it | The request lists every resolved assumption with its evidence |
+| A claim rose above `claimed`, and gate G3 never ran | In a run with gates every status above `claimed` needs G3 |
