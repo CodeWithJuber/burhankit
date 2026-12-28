@@ -39,6 +39,7 @@ FILES = """
     agents/verifier.md
     docs/algorithm.md
     docs/cli.md
+    docs/evidence-v1.md
     docs/failure-classes.md
     docs/integrations.md
     docs/lens.md
@@ -57,6 +58,7 @@ FILES = """
     src/burhan/__init__.py
     src/burhan/__main__.py
     src/burhan/cli.py
+    src/burhan/contract.py
     src/burhan/core.py
     src/burhan/gates.py
     src/burhan/guard.py
@@ -65,6 +67,7 @@ FILES = """
     src/burhan/ledger.py
     src/burhan/lens.py
     src/burhan/quran.py
+    src/burhan/review.py
     src/burhan/sealed.py
     src/burhan/stats.py
     src/burhan/status.py

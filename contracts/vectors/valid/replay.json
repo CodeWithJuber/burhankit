@@ -1,0 +1,54 @@
+{
+ "_type": "https://in-toto.io/Statement/v1",
+ "subject": [
+  {
+   "name": "research.json",
+   "digest": {
+    "sha256": "a142e707ced60474b7e6c6f09c891a32deca0b0e896c6069d452e4ba293e8840"
+   }
+  }
+ ],
+ "predicateType": "https://github.com/CodeWithJuber/burhankit/blob/main/docs/evidence-v1.md",
+ "predicate": {
+  "producer": {
+   "name": "mizan-mind",
+   "version": "0.3.0"
+  },
+  "created": "2026-01-31T09:30:00Z",
+  "kind": "replay",
+  "standing": "reported",
+  "question": "Does the second method make fewer errors than the first?",
+  "claim": "",
+  "tests": [
+   {
+    "id": "Q1",
+    "text": "Question: does the rule always hold?\nTest: compare it with three labelled cases.",
+    "verdict": "fail"
+   },
+   {
+    "id": "Q2",
+    "text": "Question: who acts in the second case?\nTest: find the agent of the verb.",
+    "verdict": "pass"
+   }
+  ],
+  "evidence": [
+   {
+    "id": "Q1.1",
+    "source": "research.json",
+    "sha256": "a142e707ced60474b7e6c6f09c891a32deca0b0e896c6069d452e4ba293e8840",
+    "locator": "helper",
+    "note": "The third case differs."
+   }
+  ],
+  "limits": [
+   "Reported by a person. Nothing was run or checked."
+  ],
+  "data": {
+   "status": "reported_refuted",
+   "ids": {
+    "Q1": "helper",
+    "Q2": "passive"
+   }
+  }
+ }
+}

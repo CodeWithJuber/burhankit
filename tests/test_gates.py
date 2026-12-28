@@ -4,7 +4,8 @@ import unittest
 
 from helpers import RunCase
 from schema2 import NewRun, OldRun
-from burhan import gates, quran
+from burhan import gates, integrity, quran
+from burhan.core import digest
 
 ROW = "| {n} | {date} | {where} | {query} | {found} | open |\n"
 
@@ -68,10 +69,12 @@ class Searches(NewRun):
         self.assertIn("a person", r.stderr)
         self.assertIn("burhan review approve returns", r.stderr)
         self.assertNotEqual(self.state["gates"]["g1"]["result"], "pass")
-        self.assertTrue(any("a person" in e for e in gates.claim_errors(self.run_object(), "x")))
-        self.edit_state(reviews=[{"gate": "returns", "decision": "reject", "by": "a person"}])
+        said = [e for e in integrity.run_checks(self.run_object())[0] if "went back" in e]
+        self.assertEqual(len(said), 1)
+        self.assertIn("burhan review approve returns", said[0])
+        self.edit_state(reviews=[{"gate": "returns", "decision": "reject", "by": "a person", "subject_sha": digest({"returns": 1})}])
         self.g1(ok=False)
-        self.edit_state(reviews=[{"gate": "returns", "decision": "approve", "by": "a person"}])
+        self.edit_state(reviews=[{"gate": "returns", "decision": "approve", "by": "a person", "subject_sha": digest({"returns": 1})}])
         self.g1(ok=True)
 
     def test_a_pass_after_five_returns_is_allowed(self):

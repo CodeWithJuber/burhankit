@@ -1,0 +1,29 @@
+{
+ "_type": "https://in-toto.io/Statement/v1",
+ "subject": [
+  {
+   "name": "claim.md",
+   "digest": {
+    "sha256": "4df923457ba00e81dd2c210905a51ba82b267be5e0f85db9c229059f58a3961d"
+   }
+  }
+ ],
+ "predicateType": "https://github.com/CodeWithJuber/burhankit/blob/main/docs/evidence-v1.md",
+ "predicate": {
+  "producer": {
+   "name": "burhankit",
+   "version": "0.2.0"
+  },
+  "created": "2026-01-31T09:30:00Z",
+  "kind": "review",
+  "standing": "reported",
+  "question": "May this claim be shown to other people?",
+  "claim": "Approved.",
+  "tests": [],
+  "evidence": [],
+  "limits": [
+   "A terminal is a guard against shortcuts, not proof of who typed."
+  ],
+  "data": {}
+ }
+}

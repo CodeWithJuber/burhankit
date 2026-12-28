@@ -1,6 +1,7 @@
 """Where a run stands, what comes next, and raising a claim's status."""
 from __future__ import annotations
 
+from . import contract, review
 from .core import STATUS_LADDER, _status_lines, claim_status, die, get_run, now, rules_file, with_status
 from .lens import lens_done, lens_on
 from .integrity import (HUMAN_LEVELS, _needs_rehearsal, eval_problem, human_review, last_eval, run_checks,
@@ -42,11 +43,16 @@ def cmd_status(args):
                                     "  STALE: %s changed" % ", ".join(moved) if moved else ""))
     cp = run.root / "claim.md"
     print("  claim status: %s" % ((claim_status(cp.read_text()) or "not readable") if cp.is_file() else "no claim.md"))
+    for line in review.status_lines(run) + contract.status_lines(run):
+        print("  " + line)
     print("Next: " + next_step(run))
 
 
 def next_step(run):
     st = run.state
+    decide = "a person decides, in their own terminal: burhan review approve|reject %s"
+    if review.stopped(run) and run.gated and not run.legacy:
+        return decide % "returns"
     if run.gated and st["gates"].get("g1", {}).get("result") != "pass":
         return "log at least the required searches in novelty.md, then burhan gate g1 --verdict new|open|variant|known"
     if run.gated and st["gates"].get("g2", {}).get("result") != "pass":
@@ -70,6 +76,8 @@ def next_step(run):
     if missing:
         return "record a verdict for: " + ", ".join(missing)
     errors, _ = run_checks(run)
+    if errors and set(errors) <= set(review.problems(run)) and review.pending(run):
+        return decide % " / ".join(review.pending(run))
     if errors:
         return "write claim.md from the ledger, then burhan check (%d problems now)" % len(errors)
     cp = run.root / "claim.md"

@@ -37,10 +37,8 @@ def _search_count(run):
 def stopped(run):
     """True when the run went back to the problem more often than allowed and no person has decided to go on.
     Each recorded approval allows five more returns."""
-    reviews = [r for r in run.state.get("reviews", []) if r.get("gate") == "returns" and r.get("by")]
-    if reviews and reviews[-1].get("decision") != "approve":
-        return True
-    return run.state.get("loops", 0) > MAX_RETURNS * (1 + len(reviews))
+    from . import review
+    return review.stopped(run)
 
 
 STOPPED = ("the run went back to the problem more than %d times. It stops here until a person decides what happens "
@@ -49,9 +47,7 @@ STOPPED = ("the run went back to the problem more than %d times. It stops here u
 
 def claim_errors(run, text):
     """What the gates still ask of the claim. `text` is claim.md; comments in it do not count."""
-    out = []
-    if run.gated and stopped(run):
-        out.append(STOPPED)
+    out = []        # too many returns: review.problems says it, with who decided what
     if run.gated and run.state.get("gates", {}).get("g1", {}).get("provisional") \
             and not re.search(r"\bprovisional(ly)?\b", strip_comments(text), re.I):
         out.append("gate G1 passed as provisional, because the search coverage was limited. "

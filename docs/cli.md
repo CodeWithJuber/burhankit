@@ -47,6 +47,13 @@ Runs started by this version have `"schema": 2` in `.burhan/state.json`. Older r
 | `burhan stats seeds-items --a '1,0,1;1,1,1' --b '0,0,1;1,0,1' [--paired]` | Several seeds scored on the same items: an interval that covers new seeds and new items |
 | `burhan stats holm --p 0.01,0.04` | Holm-adjusted p-values |
 | `burhan stats ... --from FILE.json#KEY [--out FILE]` | Read the values from a file, and save the result with its inputs. See [Statistics](#statistics) |
+| `burhan review request GATE [--note "..."]` | Ask a person to decide. GATE is `g1`, `g2`, `g3`, `pivot`, `park`, `returns`, `claim`, `human_explained`, `peer_reviewed` or `accepted`. `burhan check` fails until the decision is made |
+| `burhan review approve GATE` / `reject GATE` | The decision. It needs a person at a terminal, a name, a reason of at least five words, and a code shown on the screen. It goes stale when its subject changes |
+| `burhan review list` | Every decision, and what is still waiting |
+| `burhan export [--out FILE]` | Write the run as one evidence statement, with its open limits ([format](evidence-v1.md)). Without `--out` it is printed |
+| `burhan import FILE` | Store a handoff, a replay or another run's evaluation as reported material. It sets no verdict, no ledger entry and no status |
+| `burhan receipt add FILE [--forge COMMAND]` | Check a ForgeKit receipt (the output of `forge verify --json`) and store the answer. Exit code 1 when it proves nothing |
+| `burhan receipt list` | Every receipt, and whether it still counts |
 
 Exit codes: 0 when the command did its work, 1 when a check or a rule refused it, 2 for a command
 or option that does not exist, 130 when it was interrupted. `burhan eval` returns the exit code

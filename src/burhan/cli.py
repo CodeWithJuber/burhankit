@@ -19,10 +19,10 @@ import re
 import sys
 from pathlib import Path
 
-from . import __version__, gates, hooks, integrity, ledger, lens, sealed, stats, status
+from . import __version__, contract, gates, hooks, integrity, ledger, lens, review, sealed, stats, status
 from .core import RULES_HEADING, STATE_DIR, TEMPLATES, TYPES, Run, die, now
 
-MODULES = (status, gates, lens, sealed, integrity, ledger, stats, hooks)
+MODULES = (status, gates, lens, sealed, integrity, ledger, stats, review, contract, hooks)
 TYPE_HINTS = {
     "empirical": "Empirical: S compares against the strongest baseline AND the control that differs only in the claimed factor. K is measured where the mechanism acts. M names a number the change should leave alone.",
     "analysis": "Data analysis: the analysis plan is a frozen file. S and K are stated on held-out data. M names a quantity your method should not change (a placebo outcome, an untouched subgroup).",
@@ -33,6 +33,7 @@ TYPE_HINTS = {
 
 
 def cmd_init(args):
+    given = contract.read(args.source) if args.source else None     # before anything is written
     root = Path(args.dir or ".").resolve()
     root.mkdir(parents=True, exist_ok=True)
     sd = root / STATE_DIR
@@ -42,10 +43,14 @@ def cmd_init(args):
     state = {"version": __version__, "schema": 2, "created": now(), "type": args.type, "mode": args.mode,
              "lens": args.lens, "gates": {}, "loops": 0, "sealed": {}, "assumptions": [],
              "deviations": [], "sources": [], "evals": [], "verdicts": {}}
+    if args.review:
+        state["settings"] = {"review": args.review}
     (sd / "state.json").write_text(json.dumps(state, indent=1, sort_keys=True) + "\n")
     made = []
     card = (TEMPLATES / "card.md").read_text()
     card = card.replace("@TYPE@", args.type).replace("@MODE@", args.mode).replace("@HINT@", TYPE_HINTS[args.type])
+    if given:
+        card = contract.prefill(card, given[1])
     files = {"card.md": card, "novelty.md": (TEMPLATES / "novelty.md").read_text(),
              "claim.md": (TEMPLATES / "claim.md").read_text(), "evidence.json": "{}\n"}
     if args.lens != "none":
@@ -65,6 +70,11 @@ def cmd_init(args):
     run.log("init", type=args.type, mode=args.mode, lens=args.lens)
     print("Run started in %s" % root)
     print("Created: " + ", ".join(made))
+    if given:
+        run.resume()
+        entry, _ = contract.keep(run, *given, args.source)
+        print("%s is stored as reported material, %s." % (entry["id"], "and its question is on the card" if "card.md" in made
+                                                          else "but card.md was already here and was not changed"))
     if args.lens == "quranic":
         print("The Quranic lens is on: the root question, each gate and every stuck point open with a question and a passage. To run without it, start with: "
               "burhan init --lens none")
@@ -78,6 +88,8 @@ def register(sub):
     p.add_argument("--mode", choices=["full", "light", "pilot", "validation"], default="full")
     p.add_argument("--lens", choices=["none"] + sorted(f.stem[5:] for f in TEMPLATES.glob("lens_*.md")), default="quranic",
                    help="the lens is on by default; --lens none turns it off")
+    p.add_argument("--from", dest="source", metavar="FILE", help="start with the question of a handoff (docs/evidence-v1.md)")
+    p.add_argument("--review", choices=["gates"], help="a person must approve g1, g2, g3 and the claim")
     p.set_defaults(fn=cmd_init)
 
 

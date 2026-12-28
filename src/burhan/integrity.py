@@ -252,10 +252,8 @@ def _stale_line(what, changed, redo):
 
 def human_review(run, level):
     """The recorded approval of this level by a person, for the claim as it stands now, or None."""
-    subject = subject_sha(run)
-    return next((r for r in reversed(run.state.get("reviews", []))
-                 if r.get("gate") == level and r.get("subject_sha") == subject
-                 and r.get("decision") == "approve" and r.get("by")), None)
+    from . import review
+    return review.approved(run, level)
 
 
 # ---- the claim against the tests ----
@@ -386,6 +384,10 @@ def run_checks(run, strict_numbers=False, status=None):
                 if bad:
                     N.append("verdict %s has no support: %s" % (tid, bad))
     E.extend(sealed.problems(run))
+    from . import contract, review    # they read the checks too, so they cannot be imported at the top
+    more_errors, more_warnings = contract.problems(run)
+    E.extend(review.problems(run, status) + more_errors)
+    W.extend(more_warnings)
 
     if not text:
         E.append("claim.md is missing or empty")
@@ -456,8 +458,6 @@ def run_checks(run, strict_numbers=False, status=None):
     elif ver and stale_verification(run):
         E.append(_stale_line("the verification by %s" % ver["by"], stale_verification(run),
                              "burhan verify pack, then burhan verify record"))
-    if status in HUMAN_LEVELS and not human_review(run, status):
-        E.append("status %s needs a person's recorded approval of the claim as it now stands" % status)
     if ver and ver.get("result") == "refuted" and idx > 0:
         E.append("the verifier refuted the claim: set Status back to draft until it is revised")
     E.extend(lens_errors(run, idx))
